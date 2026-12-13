@@ -22,3 +22,5 @@ A Bluetooth HID Remote Control for a Kodak Android TV.
 *   Power (consumer usage 0x0030) can turn the Kodak TV OFF but cannot turn it back ON. Bluetooth HID requires the TV's Bluetooth stack to be up; while the TV is asleep/off it is not. Wake requires CEC, IR, or the stock remote.
 *   Back uses Consumer 0x0224 with a keyboard 0x29 (Escape) fallback; behavior may vary by Kodak firmware version.
 *   The volume-down + volume-up pairing trick on the Kodak remote pairs the STOCK remote, not a phone-as-HID-peripheral. To pair the phone, use TV Settings -> Remotes & Accessories -> Add accessory.
+
+
