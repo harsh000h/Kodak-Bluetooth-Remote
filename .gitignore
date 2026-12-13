@@ -1,0 +1,27 @@
+# Gradle
+.gradle/
+build/
+app/build/
+
+# Local config
+local.properties
+.idea/
+*.iml
+.kotlin/
+
+# Keystore files
+*.jks
+*.keystore
+
+# Unrelated folders
+AdShield/
+backend/
+frontend/
+replica-skill-main/
+
+# Junk files
+*.pdf
+*.apk
+AUDIT_DUMP.txt
+check_gradle.txt
+tv-app-badging.txt
