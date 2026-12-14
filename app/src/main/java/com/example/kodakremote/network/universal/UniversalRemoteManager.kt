@@ -31,14 +31,34 @@ class UniversalRemoteManager(private val context: Context) {
 
     private var activeClient: TvClient? = null
 
+    init {
+        val prefs = context.getSharedPreferences("tv_remote_prefs", Context.MODE_PRIVATE)
+        val lastIp = prefs.getString("last_tv_ip", "") ?: ""
+        val lastName = prefs.getString("last_tv_name", "") ?: ""
+        val lastBrandStr = prefs.getString("last_tv_brand", "") ?: ""
+        if (lastIp.isNotEmpty() && lastBrandStr.isNotEmpty()) {
+            try {
+                val brand = TvBrand.valueOf(lastBrandStr)
+                val tv = DiscoveredTv(lastIp, 8001, brand, "Restored", lastName.ifEmpty { "Smart TV ($lastIp)" }, true)
+                _connectedTv.value = tv
+            } catch (e: Exception) {}
+        }
+    }
+
     fun scan() {
         _state.value = UniversalRemoteState.Scanning
+        val foundList = mutableListOf<DiscoveredTv>()
         scope.launch {
             try {
-                val list = scanner.scan()
-                if (list.isNotEmpty()) {
-                    _state.value = UniversalRemoteState.TvsFound(list)
-                } else {
+                scanner.scan { tv ->
+                    synchronized(foundList) {
+                        if (!foundList.any { it.ip == tv.ip && it.brand == tv.brand }) {
+                            foundList.add(tv)
+                            _state.value = UniversalRemoteState.TvsFound(foundList.toList())
+                        }
+                    }
+                }
+                if (foundList.isEmpty()) {
                     _state.value = UniversalRemoteState.Error("No smart TVs found on local network/hotspot")
                 }
             } catch (e: Exception) {
@@ -67,6 +87,7 @@ class UniversalRemoteManager(private val context: Context) {
             if (success) {
                 _connectedTv.value = tv
                 _state.value = UniversalRemoteState.Connected(tv)
+                saveLastConnected(tv)
             } else if (_state.value !is UniversalRemoteState.PinRequired && _state.value !is UniversalRemoteState.WaitingForTvApproval) {
                 _state.value = UniversalRemoteState.Error("Failed to connect to ${tv.name}")
             }
@@ -81,6 +102,7 @@ class UniversalRemoteManager(private val context: Context) {
             if (success) {
                 _connectedTv.value = tv
                 _state.value = UniversalRemoteState.Connected(tv)
+                saveLastConnected(tv)
             } else {
                 _state.value = UniversalRemoteState.Error("Pairing failed / Invalid PIN")
             }
@@ -104,6 +126,15 @@ class UniversalRemoteManager(private val context: Context) {
         activeClient = null
         _connectedTv.value = null
         _state.value = UniversalRemoteState.Idle
+    }
+
+    private fun saveLastConnected(tv: DiscoveredTv) {
+        val prefs = context.getSharedPreferences("tv_remote_prefs", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("last_tv_ip", tv.ip)
+            .putString("last_tv_name", tv.name)
+            .putString("last_tv_brand", tv.brand.name)
+            .apply()
     }
 
     private fun createClient(tv: DiscoveredTv): TvClient {
