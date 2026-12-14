@@ -7,16 +7,20 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.example.kodakremote.ui.RemoteScreen
 import com.example.kodakremote.ui.theme.KodakRemoteTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             KodakRemoteTheme {
                 val launcher = rememberLauncherForActivityResult(
@@ -32,7 +36,8 @@ class MainActivity : ComponentActivity() {
                         launcher.launch(arrayOf(
                             Manifest.permission.BLUETOOTH_CONNECT,
                             Manifest.permission.BLUETOOTH_ADVERTISE,
-                            Manifest.permission.BLUETOOTH_SCAN
+                            Manifest.permission.BLUETOOTH_SCAN,
+                            Manifest.permission.NEARBY_WIFI_DEVICES
                         ))
                     }
                 }

@@ -6,10 +6,12 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,14 +57,12 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
     var showDisconnectDialog by remember { mutableStateOf(false) }
     var showDevicePicker by remember { mutableStateOf(false) }
     var manualIp by remember { mutableStateOf("") }
-    var manualBrand by remember { mutableStateOf(TvBrand.ANDROID_TV) }
     var showPinDialog by remember { mutableStateOf(false) }
     var pinInput by remember { mutableStateOf("") }
     var pinPromptText by remember { mutableStateOf("") }
     var showApprovalDialog by remember { mutableStateOf(false) }
     var approvalText by remember { mutableStateOf("") }
 
-    // Handle universal state changes for dialogs
     LaunchedEffect(universalState) {
         when (val st = universalState) {
             is UniversalRemoteState.PinRequired -> {
@@ -70,7 +70,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                 showPinDialog = true
             }
             is UniversalRemoteState.WaitingForTvApproval -> {
-                approvalText = "Accept connection prompt on your TV screen."
+                approvalText = "Accept the connection prompt on your TV screen to allow the remote."
                 showApprovalDialog = true
             }
             else -> {}
@@ -91,7 +91,8 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(24.dp),
+                    .safeDrawingPadding()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 // Top section: Status Pill & Mode Toggle
@@ -101,7 +102,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        StatusPill(transportMode, btState, universalState)
+                        StatusPill(transportMode, btState, universalState, connectedTv)
                         IconButton(onClick = {
                             when {
                                 isConnected -> showDisconnectDialog = true
@@ -129,8 +130,8 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(22.dp))
                             .background(Surface),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -138,38 +139,38 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(if (transportMode == TransportMode.WIFI_HOTSPOT) SurfaceHigh else Surface)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(if (transportMode == TransportMode.WIFI_HOTSPOT) AccentMuted else Surface)
                                 .clickable { viewModel.setTransportMode(TransportMode.WIFI_HOTSPOT) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Wi-Fi / Hotspot (All Brands)",
+                                "Wi-Fi / Hotspot",
                                 color = if (transportMode == TransportMode.WIFI_HOTSPOT) Accent else OnSurfaceMuted,
-                                style = MaterialTheme.typography.labelSmall
+                                style = MaterialTheme.typography.labelMedium
                             )
                         }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(if (transportMode == TransportMode.BLUETOOTH) SurfaceHigh else Surface)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(if (transportMode == TransportMode.BLUETOOTH) AccentMuted else Surface)
                                 .clickable { viewModel.setTransportMode(TransportMode.BLUETOOTH) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 "Bluetooth HID",
                                 color = if (transportMode == TransportMode.BLUETOOTH) Accent else OnSurfaceMuted,
-                                style = MaterialTheme.typography.labelSmall
+                                style = MaterialTheme.typography.labelMedium
                             )
                         }
                     }
 
                     if (transportMode == TransportMode.WIFI_HOTSPOT) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            "For Wi-Fi/Hotspot mode: connect your TV to your phone's hotspot or same Wi-Fi, then Scan.",
+                            "Connect your TV to this phone's hotspot or same Wi-Fi, then Scan.",
                             color = OnSurfaceMuted,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(horizontal = 4.dp)
@@ -205,9 +206,14 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                     RemoteIconButton(icon = Icons.Filled.VolumeOff, contentDescription = "Mute", enabled = isConnected) { viewModel.sendKey(HidKey.MUTE) }
                 }
 
-                // D-Pad
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    DPad(enabled = isConnected, onDirection = { viewModel.sendKey(it) })
+                // Center D-Pad
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TactileDPad(enabled = isConnected, onDirection = { viewModel.sendKey(it) }, onOk = { viewModel.sendKey(HidKey.ENTER) })
                 }
 
                 // Nav Row
@@ -216,9 +222,9 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                     horizontalArrangement = Arrangement.Center
                 ) {
                     NavButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", enabled = isConnected) { viewModel.sendBack() }
-                    Spacer(modifier = Modifier.width(32.dp))
+                    Spacer(modifier = Modifier.width(24.dp))
                     NavButton(Icons.Filled.Home, "Home", enabled = isConnected) { viewModel.sendKey(HidKey.HOME) }
-                    Spacer(modifier = Modifier.width(32.dp))
+                    Spacer(modifier = Modifier.width(24.dp))
                     NavButton(Icons.Filled.MoreVert, "Menu", enabled = isConnected) { viewModel.sendKey(HidKey.MENU) }
                 }
 
@@ -246,14 +252,29 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                         if (transportMode == TransportMode.BLUETOOTH) viewModel.stopBluetoothDiscovery()
                         showDevicePicker = false
                     },
-                    containerColor = Surface
+                    containerColor = Surface,
+                    shape = RoundedCornerStorageHelper.topRoundedCornerShape(28.dp)
                 ) {
-                    Column(Modifier.padding(24.dp).fillMaxWidth()) {
-                        Text(
-                            if (transportMode == TransportMode.BLUETOOTH) "Connect Bluetooth TV" else "Universal Smart TV Picker",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = OnSurface
-                        )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp)
+                            .navigationBarsPadding()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (transportMode == TransportMode.BLUETOOTH) "Connect Bluetooth TV" else "Connect to Smart TV",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = OnSurface
+                            )
+                            IconButton(onClick = { showDevicePicker = false }) {
+                                Icon(Icons.Filled.Close, "Close", tint = OnSurfaceMuted)
+                            }
+                        }
                         Spacer(Modifier.height(16.dp))
 
                         if (transportMode == TransportMode.BLUETOOTH) {
@@ -276,7 +297,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Nearby Devices", style = MaterialTheme.typography.titleMedium, color = Accent)
+                                Text("Nearby Discovered Devices", style = MaterialTheme.typography.titleMedium, color = Accent)
                                 TextButton(onClick = { viewModel.startBluetoothDiscovery() }) {
                                     Text("Scan", color = Accent)
                                 }
@@ -297,9 +318,12 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                             Button(
                                 onClick = { viewModel.scanAllTvs() },
                                 colors = ButtonDefaults.buttonColors(containerColor = AccentMuted),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().height(50.dp),
+                                shape = RoundedCornerShape(25.dp)
                             ) {
-                                Text("Scan Local Network for Smart TVs", color = Accent)
+                                Icon(Icons.Filled.Search, null, tint = Accent)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Scan Local Network for TVs", color = Accent, style = MaterialTheme.typography.titleMedium)
                             }
 
                             Spacer(Modifier.height(16.dp))
@@ -307,56 +331,60 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                             when (universalState) {
                                 is UniversalRemoteState.Scanning -> {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        CircularProgressIndicator(color = Accent, modifier = Modifier.size(24.dp))
-                                        Spacer(Modifier.width(12.dp))
-                                        Text("Scanning local network / hotspot...", color = OnSurfaceMuted)
+                                        CircularProgressIndicator(color = Accent, modifier = Modifier.size(28.dp))
+                                        Spacer(Modifier.width(16.dp))
+                                        Text("Scanning local network / hotspot...", color = OnSurface)
                                     }
                                 }
                                 is UniversalRemoteState.TvsFound -> {
                                     val list = (universalState as UniversalRemoteState.TvsFound).list
-                                    Text("Discovered Smart TVs (${list.size}):", color = OnSurface, style = MaterialTheme.typography.titleMedium)
+                                    Text("Discovered Smart TVs (${list.size}):", color = OnSurfaceMuted, style = MaterialTheme.typography.labelMedium)
                                     Spacer(Modifier.height(8.dp))
-                                    list.forEach { tv ->
-                                        Surface(
-                                            color = SurfaceHigh,
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                                                .clickable {
-                                                    viewModel.connectToTv(tv)
-                                                    showDevicePicker = false
-                                                }
-                                        ) {
-                                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Filled.Tv, null, tint = Accent)
-                                                Spacer(Modifier.width(12.dp))
-                                                Column(Modifier.weight(1f)) {
-                                                    Text(tv.name, color = OnSurface, style = MaterialTheme.typography.titleMedium)
-                                                    Text("${tv.ip} • ${tv.protocolName}", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
-                                                }
-                                                Text("Connect", color = Accent)
+                                    LazyColumn(
+                                        modifier = Modifier.heightIn(max = 240.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        items(list) { tv ->
+                                            TvDeviceRow(tv) {
+                                                viewModel.connectToTv(tv)
+                                                showDevicePicker = false
                                             }
                                         }
                                     }
                                 }
                                 is UniversalRemoteState.Error -> {
-                                    Text("Error: ${(universalState as UniversalRemoteState.Error).msg}", color = Danger)
+                                    Surface(
+                                        color = Danger.copy(alpha = 0.15f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            "No TVs found. Ensure TV is on same Wi-Fi/Hotspot. Try manual IP below.",
+                                            color = Danger,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.padding(16.dp)
+                                        )
+                                    }
                                 }
-                                else -> {}
+                                else -> {
+                                    Text("Tip: Connect your TV to this phone's hotspot, then tap Scan.", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                                }
                             }
 
-                            Spacer(Modifier.height(24.dp))
-                            Text("Manual TV IP Connection", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(20.dp))
+                            Text("Manual TV IP Address", color = OnSurfaceMuted, style = MaterialTheme.typography.labelMedium)
                             Spacer(Modifier.height(8.dp))
                             OutlinedTextField(
                                 value = manualIp,
                                 onValueChange = { manualIp = it },
-                                label = { Text("TV IP Address (e.g. 192.168.43.15)") },
+                                label = { Text("TV IP (e.g. 192.168.43.15)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = Accent,
                                     unfocusedBorderColor = Outline,
@@ -369,15 +397,16 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                 onClick = {
                                     if (manualIp.isNotBlank()) {
                                         val ip = manualIp.trim()
-                                        val tv = DiscoveredTv(ip, 8001, manualBrand, "Manual IP", "Smart TV ($ip)", true)
+                                        val tv = DiscoveredTv(ip, 8001, TvBrand.ANDROID_TV, "Manual IP", "Smart TV ($ip)", true)
                                         viewModel.connectToTv(tv)
                                         showDevicePicker = false
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().height(50.dp),
+                                shape = RoundedCornerShape(25.dp)
                             ) {
-                                Text("Connect Manually", color = Background)
+                                Text("Connect Manually", color = Background, style = MaterialTheme.typography.titleMedium)
                             }
                         }
                         Spacer(Modifier.height(24.dp))
@@ -387,31 +416,41 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
 
             if (showPinDialog) {
                 AlertDialog(
-                    onDismissRequest = { showPinDialog = false },
-                    title = { Text("Enter Pairing PIN / Code", color = OnSurface) },
+                    onDismissRequest = {
+                        viewModel.disconnect()
+                        showPinDialog = false
+                    },
+                    title = { Text("Enter TV Pairing Code", color = OnSurface) },
                     text = {
                         Column {
                             Text(pinPromptText, color = OnSurfaceMuted)
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(16.dp))
                             OutlinedTextField(
                                 value = pinInput,
                                 onValueChange = { pinInput = it },
-                                label = { Text("PIN / Code") },
-                                singleLine = true
+                                label = { Text("6-digit PIN / Code") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp)
                             )
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = {
-                            viewModel.submitPairingPin(pinInput)
-                            showPinDialog = false
-                            pinInput = ""
-                        }) {
-                            Text("Submit", color = Accent)
+                        Button(
+                            onClick = {
+                                viewModel.submitPairingPin(pinInput)
+                                showPinDialog = false
+                                pinInput = ""
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                        ) {
+                            Text("Submit", color = Background)
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showPinDialog = false }) {
+                        TextButton(onClick = {
+                            viewModel.disconnect()
+                            showPinDialog = false
+                        }) {
                             Text("Cancel", color = OnSurfaceMuted)
                         }
                     },
@@ -421,12 +460,26 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
 
             if (showApprovalDialog) {
                 AlertDialog(
-                    onDismissRequest = { showApprovalDialog = false },
-                    title = { Text("TV Connection Approval", color = OnSurface) },
+                    onDismissRequest = {
+                        viewModel.disconnect()
+                        showApprovalDialog = false
+                    },
+                    title = { Text("Approve on your TV", color = OnSurface) },
                     text = { Text(approvalText, color = OnSurfaceMuted) },
                     confirmButton = {
-                        TextButton(onClick = { showApprovalDialog = false }) {
-                            Text("OK", color = Accent)
+                        Button(
+                            onClick = { showApprovalDialog = false },
+                            colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                        ) {
+                            Text("OK", color = Background)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            viewModel.disconnect()
+                            showApprovalDialog = false
+                        }) {
+                            Text("Cancel", color = OnSurfaceMuted)
                         }
                     },
                     containerColor = Surface
@@ -449,14 +502,167 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                     title = { Text("Disconnect from TV?", color = OnSurface) },
                     text = { Text("The remote will stop working until you reconnect.", color = OnSurfaceMuted) },
                     confirmButton = {
-                        TextButton(onClick = { viewModel.disconnect(); showDisconnectDialog = false }) { Text("Disconnect", color = Danger) }
+                        Button(
+                            onClick = { viewModel.disconnect(); showDisconnectDialog = false },
+                            colors = ButtonDefaults.buttonColors(containerColor = Danger)
+                        ) {
+                            Text("Disconnect", color = OnSurface)
+                        }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showDisconnectDialog = false }) { Text("Cancel", color = OnSurface) }
+                        TextButton(onClick = { showDisconnectDialog = false }) {
+                            Text("Cancel", color = OnSurface)
+                        }
                     },
                     containerColor = Surface
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun TactileDPad(enabled: Boolean, onDirection: (HidKey) -> Unit, onOk: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+
+    Box(
+        modifier = Modifier
+            .size(240.dp)
+            .alpha(if (enabled) 1f else 0.35f)
+            .clip(CircleShape)
+            .background(Surface),
+        contentAlignment = Alignment.Center
+    ) {
+        // Up
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            PressableZone(enabled = enabled, onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onDirection(HidKey.UP) }) {
+                Icon(Icons.Filled.KeyboardArrowUp, "Up", tint = OnSurface, modifier = Modifier.size(36.dp))
+            }
+        }
+        // Down
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            PressableZone(enabled = enabled, onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onDirection(HidKey.DOWN) }) {
+                Icon(Icons.Filled.KeyboardArrowDown, "Down", tint = OnSurface, modifier = Modifier.size(36.dp))
+            }
+        }
+        // Left
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            PressableZone(enabled = enabled, onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onDirection(HidKey.LEFT) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Left", tint = OnSurface, modifier = Modifier.size(36.dp))
+            }
+        }
+        // Right
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            PressableZone(enabled = enabled, onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onDirection(HidKey.RIGHT) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Right", tint = OnSurface, modifier = Modifier.size(36.dp))
+            }
+        }
+
+        // Center OK
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val scale by animateFloatAsState(if (isPressed) 0.94f else 1f, tween(70), label = "scale")
+
+        Box(
+            modifier = Modifier
+                .size(84.dp)
+                .scale(scale)
+                .clip(CircleShape)
+                .background(AccentMuted)
+                .then(
+                    if (enabled) Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onOk()
+                        }
+                    ) else Modifier
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("OK", color = Accent, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
+fun PressableZone(enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (isPressed) 0.94f else 1f, tween(70), label = "scale")
+
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .scale(scale)
+            .clip(CircleShape)
+            .then(
+                if (enabled) Modifier.clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick
+                ) else Modifier
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun TvDeviceRow(tv: DiscoveredTv, onClick: () -> Unit) {
+    Surface(
+        color = SurfaceHigh,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Tv, null, tint = Accent)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(tv.name, color = OnSurface, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        color = AccentMuted,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            tv.brand.name.replace("_", " "),
+                            color = Accent,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(tv.ip, color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Icon(Icons.Filled.ChevronRight, null, tint = OnSurfaceMuted)
         }
     }
 }
@@ -466,7 +672,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
 fun BluetoothDeviceRow(device: BluetoothDevice, actionLabel: String, onClick: () -> Unit) {
     Surface(
         color = SurfaceHigh,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable(onClick = onClick)
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -482,7 +688,7 @@ fun BluetoothDeviceRow(device: BluetoothDevice, actionLabel: String, onClick: ()
 }
 
 @Composable
-fun StatusPill(mode: TransportMode, btState: HidConnectionState, universalState: UniversalRemoteState) {
+fun StatusPill(mode: TransportMode, btState: HidConnectionState, universalState: UniversalRemoteState, connectedTv: DiscoveredTv?) {
     val isConnected = when (mode) {
         TransportMode.BLUETOOTH -> btState is HidConnectionState.Connected
         TransportMode.WIFI_HOTSPOT -> universalState is UniversalRemoteState.Connected
@@ -502,7 +708,7 @@ fun StatusPill(mode: TransportMode, btState: HidConnectionState, universalState:
             else -> "BT Disconnected"
         }
         TransportMode.WIFI_HOTSPOT -> when (universalState) {
-            is UniversalRemoteState.Connected -> "Connected: ${universalState.tv.brand.name} (${universalState.tv.ip})"
+            is UniversalRemoteState.Connected -> "Connected: ${connectedTv?.name ?: universalState.tv.brand.name}"
             is UniversalRemoteState.Scanning -> "Scanning TVs…"
             is UniversalRemoteState.Connecting -> "Connecting to TV…"
             is UniversalRemoteState.WaitingForTvApproval -> "Waiting on TV…"
@@ -520,7 +726,7 @@ fun StatusPill(mode: TransportMode, btState: HidConnectionState, universalState:
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (isConnecting) {
+        if (isConnecting || universalState is UniversalRemoteState.PinRequired) {
             val infiniteTransition = rememberInfiniteTransition(label = "pulse")
             val alpha by infiniteTransition.animateFloat(
                 initialValue = 0.4f,
@@ -543,12 +749,12 @@ fun RemoteIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, cont
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (isPressed) 0.95f else 1f, tween(70), label = "scale")
+    val scale by animateFloatAsState(if (isPressed) 0.94f else 1f, tween(70), label = "scale")
 
     Box(
         modifier = Modifier
             .size(56.dp)
-            .alpha(if (enabled) 1f else 0.4f)
+            .alpha(if (enabled) 1f else 0.35f)
             .scale(scale)
             .clip(CircleShape)
             .background(if (isPressed && enabled) SurfaceHigh else Surface)
@@ -578,12 +784,12 @@ fun PlayPauseButton(enabled: Boolean, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (isPressed) 0.95f else 1f, tween(70), label = "scale")
+    val scale by animateFloatAsState(if (isPressed) 0.94f else 1f, tween(70), label = "scale")
 
     Box(
         modifier = Modifier
             .size(64.dp)
-            .alpha(if (enabled) 1f else 0.4f)
+            .alpha(if (enabled) 1f else 0.35f)
             .scale(scale)
             .clip(CircleShape)
             .background(SurfaceHigh)
@@ -609,8 +815,8 @@ fun VolumeRocker(enabled: Boolean, onVolumeUp: () -> Unit, onVolumeDown: () -> U
         modifier = Modifier
             .width(56.dp)
             .height(96.dp)
-            .alpha(if (enabled) 1f else 0.4f)
-            .clip(RoundedCornerShape(50))
+            .alpha(if (enabled) 1f else 0.35f)
+            .clip(RoundedCornerShape(28.dp))
             .background(Surface)
     ) {
         HoldableVolumeButton(Modifier.weight(1f).fillMaxWidth(), "Volume up", enabled, onVolumeUp, onVolumeUpRelease)
