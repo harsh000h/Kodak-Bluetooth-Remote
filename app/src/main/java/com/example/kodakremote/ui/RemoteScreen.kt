@@ -23,9 +23,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.kodakremote.bluetooth.*
-import com.example.kodakremote.network.DiscoveredTv
-import com.example.kodakremote.network.NetworkConnectionState
 import com.example.kodakremote.network.TransportMode
+import com.example.kodakremote.network.universal.DiscoveredTv
+import com.example.kodakremote.network.universal.TvBrand
+import com.example.kodakremote.network.universal.UniversalRemoteState
 import com.example.kodakremote.ui.components.*
 import com.example.kodakremote.ui.theme.*
 import com.example.kodakremote.viewmodel.RemoteViewModel
@@ -47,19 +48,38 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
     val btState by viewModel.connectionState.collectAsState()
     val pairedDevices by viewModel.pairedDevices.collectAsState()
     val discoveredBtDevices by viewModel.discoveredBluetoothDevices.collectAsState()
-    val networkState by viewModel.networkState.collectAsState()
+    val universalState by viewModel.universalState.collectAsState()
+    val connectedTv by viewModel.connectedTv.collectAsState()
 
     var showKeyboard by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
     var showDevicePicker by remember { mutableStateOf(false) }
     var manualIp by remember { mutableStateOf("") }
+    var manualBrand by remember { mutableStateOf(TvBrand.ANDROID_TV) }
     var showPinDialog by remember { mutableStateOf(false) }
-    var pairingIp by remember { mutableStateOf("") }
-    var pairingPin by remember { mutableStateOf("") }
+    var pinInput by remember { mutableStateOf("") }
+    var pinPromptText by remember { mutableStateOf("") }
+    var showApprovalDialog by remember { mutableStateOf(false) }
+    var approvalText by remember { mutableStateOf("") }
+
+    // Handle universal state changes for dialogs
+    LaunchedEffect(universalState) {
+        when (val st = universalState) {
+            is UniversalRemoteState.PinRequired -> {
+                pinPromptText = st.promptText
+                showPinDialog = true
+            }
+            is UniversalRemoteState.WaitingForTvApproval -> {
+                approvalText = "Accept connection prompt on your TV screen."
+                showApprovalDialog = true
+            }
+            else -> {}
+        }
+    }
 
     val isConnected = when (transportMode) {
         TransportMode.BLUETOOTH -> btState is HidConnectionState.Connected
-        TransportMode.WIFI_HOTSPOT -> networkState is NetworkConnectionState.Connected
+        TransportMode.WIFI_HOTSPOT -> universalState is UniversalRemoteState.Connected
     }
 
     KodakRemoteTheme {
@@ -81,20 +101,22 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        StatusPill(transportMode, btState, networkState)
+                        StatusPill(transportMode, btState, universalState)
                         IconButton(onClick = {
                             when {
                                 isConnected -> showDisconnectDialog = true
                                 else -> {
                                     if (transportMode == TransportMode.BLUETOOTH) {
                                         viewModel.refreshPairedDevices()
+                                    } else {
+                                        viewModel.scanAllTvs()
                                     }
                                     showDevicePicker = true
                                 }
                             }
                         }) {
                             Icon(
-                                imageVector = if (transportMode == TransportMode.BLUETOOTH) Icons.Filled.Bluetooth else Icons.Filled.Wifi,
+                                imageVector = if (transportMode == TransportMode.BLUETOOTH) Icons.Filled.Bluetooth else Icons.Filled.Tv,
                                 contentDescription = "Connection options",
                                 tint = if (isConnected) Accent else OnSurface
                             )
@@ -117,14 +139,14 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(if (transportMode == TransportMode.BLUETOOTH) SurfaceHigh else Surface)
-                                .clickable { viewModel.setTransportMode(TransportMode.BLUETOOTH) },
+                                .background(if (transportMode == TransportMode.WIFI_HOTSPOT) SurfaceHigh else Surface)
+                                .clickable { viewModel.setTransportMode(TransportMode.WIFI_HOTSPOT) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Bluetooth",
-                                color = if (transportMode == TransportMode.BLUETOOTH) Accent else OnSurfaceMuted,
-                                style = MaterialTheme.typography.labelMedium
+                                "Wi-Fi / Hotspot (All Brands)",
+                                color = if (transportMode == TransportMode.WIFI_HOTSPOT) Accent else OnSurfaceMuted,
+                                style = MaterialTheme.typography.labelSmall
                             )
                         }
                         Box(
@@ -132,14 +154,14 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(if (transportMode == TransportMode.WIFI_HOTSPOT) SurfaceHigh else Surface)
-                                .clickable { viewModel.setTransportMode(TransportMode.WIFI_HOTSPOT) },
+                                .background(if (transportMode == TransportMode.BLUETOOTH) SurfaceHigh else Surface)
+                                .clickable { viewModel.setTransportMode(TransportMode.BLUETOOTH) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Wi-Fi / Hotspot",
-                                color = if (transportMode == TransportMode.WIFI_HOTSPOT) Accent else OnSurfaceMuted,
-                                style = MaterialTheme.typography.labelMedium
+                                "Bluetooth HID",
+                                color = if (transportMode == TransportMode.BLUETOOTH) Accent else OnSurfaceMuted,
+                                style = MaterialTheme.typography.labelSmall
                             )
                         }
                     }
@@ -147,7 +169,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                     if (transportMode == TransportMode.WIFI_HOTSPOT) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Turn on Hotspot → connect TV to phone Hotspot → Scan",
+                            "For Wi-Fi/Hotspot mode: connect your TV to your phone's hotspot or same Wi-Fi, then Scan.",
                             color = OnSurfaceMuted,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(horizontal = 4.dp)
@@ -228,7 +250,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                 ) {
                     Column(Modifier.padding(24.dp).fillMaxWidth()) {
                         Text(
-                            if (transportMode == TransportMode.BLUETOOTH) "Connect Bluetooth TV" else "Connect Wi-Fi / Hotspot TV",
+                            if (transportMode == TransportMode.BLUETOOTH) "Connect Bluetooth TV" else "Universal Smart TV Picker",
                             style = MaterialTheme.typography.titleLarge,
                             color = OnSurface
                         )
@@ -271,26 +293,32 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                 }
                             }
                         } else {
-                            // Wi-Fi / Hotspot connection UI
+                            // Universal Wi-Fi Smart TV Picker
                             Button(
-                                onClick = { viewModel.scanWifiTvs() },
+                                onClick = { viewModel.scanAllTvs() },
                                 colors = ButtonDefaults.buttonColors(containerColor = AccentMuted),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Scan Wi-Fi / Hotspot Network", color = Accent)
+                                Text("Scan Local Network for Smart TVs", color = Accent)
                             }
 
                             Spacer(Modifier.height(16.dp))
 
-                            when (networkState) {
-                                is NetworkConnectionState.Scanning -> {
-                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Accent)
-                                    Spacer(Modifier.height(8.dp))
-                                    Text("Scanning subnet for Android TV / ADB...", color = OnSurfaceMuted)
+                            when (universalState) {
+                                is UniversalRemoteState.Scanning -> {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        CircularProgressIndicator(color = Accent, modifier = Modifier.size(24.dp))
+                                        Spacer(Modifier.width(12.dp))
+                                        Text("Scanning local network / hotspot...", color = OnSurfaceMuted)
+                                    }
                                 }
-                                is NetworkConnectionState.TvFound -> {
-                                    val list = (networkState as NetworkConnectionState.TvFound).list
-                                    Text("Discovered TVs:", color = OnSurface, style = MaterialTheme.typography.titleMedium)
+                                is UniversalRemoteState.TvsFound -> {
+                                    val list = (universalState as UniversalRemoteState.TvsFound).list
+                                    Text("Discovered Smart TVs (${list.size}):", color = OnSurface, style = MaterialTheme.typography.titleMedium)
                                     Spacer(Modifier.height(8.dp))
                                     list.forEach { tv ->
                                         Surface(
@@ -298,14 +326,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                                                 .clickable {
-                                                    if (tv.protocol == "AndroidTVRemote") {
-                                                        pairingIp = tv.ip
-                                                        viewModel.pairWifiTv(tv.ip) { msg ->
-                                                            showPinDialog = true
-                                                        }
-                                                    } else {
-                                                        viewModel.connectWifiTv(tv.ip, tv.protocol)
-                                                    }
+                                                    viewModel.connectToTv(tv)
                                                     showDevicePicker = false
                                                 }
                                         ) {
@@ -314,26 +335,26 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                                 Spacer(Modifier.width(12.dp))
                                                 Column(Modifier.weight(1f)) {
                                                     Text(tv.name, color = OnSurface, style = MaterialTheme.typography.titleMedium)
-                                                    Text("${tv.ip}:${tv.port} (${tv.protocol})", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                                                    Text("${tv.ip} • ${tv.protocolName}", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
                                                 }
                                                 Text("Connect", color = Accent)
                                             }
                                         }
                                     }
                                 }
-                                is NetworkConnectionState.Error -> {
-                                    Text("Error: ${(networkState as NetworkConnectionState.Error).msg}", color = Danger)
+                                is UniversalRemoteState.Error -> {
+                                    Text("Error: ${(universalState as UniversalRemoteState.Error).msg}", color = Danger)
                                 }
                                 else -> {}
                             }
 
                             Spacer(Modifier.height(24.dp))
-                            Text("Manual TV IP Address", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                            Text("Manual TV IP Connection", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(8.dp))
                             OutlinedTextField(
                                 value = manualIp,
                                 onValueChange = { manualIp = it },
-                                label = { Text("TV IP (e.g. 192.168.43.10)") },
+                                label = { Text("TV IP Address (e.g. 192.168.43.15)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -347,17 +368,16 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                             Button(
                                 onClick = {
                                     if (manualIp.isNotBlank()) {
-                                        pairingIp = manualIp.trim()
-                                        viewModel.pairWifiTv(pairingIp) {
-                                            showPinDialog = true
-                                        }
+                                        val ip = manualIp.trim()
+                                        val tv = DiscoveredTv(ip, 8001, manualBrand, "Manual IP", "Smart TV ($ip)", true)
+                                        viewModel.connectToTv(tv)
                                         showDevicePicker = false
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Pair & Connect via Wi-Fi", color = Background)
+                                Text("Connect Manually", color = Background)
                             }
                         }
                         Spacer(Modifier.height(24.dp))
@@ -368,30 +388,45 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
             if (showPinDialog) {
                 AlertDialog(
                     onDismissRequest = { showPinDialog = false },
-                    title = { Text("Enter TV Pairing PIN", color = OnSurface) },
+                    title = { Text("Enter Pairing PIN / Code", color = OnSurface) },
                     text = {
                         Column {
-                            Text("Check your TV screen for the 6-digit pairing code.", color = OnSurfaceMuted)
+                            Text(pinPromptText, color = OnSurfaceMuted)
                             Spacer(Modifier.height(12.dp))
                             OutlinedTextField(
-                                value = pairingPin,
-                                onValueChange = { pairingPin = it },
-                                label = { Text("6-digit PIN") },
+                                value = pinInput,
+                                onValueChange = { pinInput = it },
+                                label = { Text("PIN / Code") },
                                 singleLine = true
                             )
                         }
                     },
                     confirmButton = {
                         TextButton(onClick = {
-                            viewModel.submitWifiPairingPin(pairingIp, pairingPin)
+                            viewModel.submitPairingPin(pinInput)
                             showPinDialog = false
+                            pinInput = ""
                         }) {
-                            Text("Pair", color = Accent)
+                            Text("Submit", color = Accent)
                         }
                     },
                     dismissButton = {
                         TextButton(onClick = { showPinDialog = false }) {
                             Text("Cancel", color = OnSurfaceMuted)
+                        }
+                    },
+                    containerColor = Surface
+                )
+            }
+
+            if (showApprovalDialog) {
+                AlertDialog(
+                    onDismissRequest = { showApprovalDialog = false },
+                    title = { Text("TV Connection Approval", color = OnSurface) },
+                    text = { Text(approvalText, color = OnSurfaceMuted) },
+                    confirmButton = {
+                        TextButton(onClick = { showApprovalDialog = false }) {
+                            Text("OK", color = Accent)
                         }
                     },
                     containerColor = Surface
@@ -447,14 +482,14 @@ fun BluetoothDeviceRow(device: BluetoothDevice, actionLabel: String, onClick: ()
 }
 
 @Composable
-fun StatusPill(mode: TransportMode, btState: HidConnectionState, netState: NetworkConnectionState) {
+fun StatusPill(mode: TransportMode, btState: HidConnectionState, universalState: UniversalRemoteState) {
     val isConnected = when (mode) {
         TransportMode.BLUETOOTH -> btState is HidConnectionState.Connected
-        TransportMode.WIFI_HOTSPOT -> netState is NetworkConnectionState.Connected
+        TransportMode.WIFI_HOTSPOT -> universalState is UniversalRemoteState.Connected
     }
     val isConnecting = when (mode) {
         TransportMode.BLUETOOTH -> btState is HidConnectionState.Connecting
-        TransportMode.WIFI_HOTSPOT -> netState is NetworkConnectionState.Scanning || netState is NetworkConnectionState.Pairing
+        TransportMode.WIFI_HOTSPOT -> universalState is UniversalRemoteState.Scanning || universalState is UniversalRemoteState.Connecting || universalState is UniversalRemoteState.WaitingForTvApproval
     }
 
     val bgColor = if (isConnected) AccentMuted else Surface
@@ -466,12 +501,13 @@ fun StatusPill(mode: TransportMode, btState: HidConnectionState, netState: Netwo
             is HidConnectionState.MissingPermissions -> "No BT Permission"
             else -> "BT Disconnected"
         }
-        TransportMode.WIFI_HOTSPOT -> when (netState) {
-            is NetworkConnectionState.Connected -> "Wi-Fi Connected (${netState.host})"
-            is NetworkConnectionState.Scanning -> "Scanning Wi-Fi…"
-            is NetworkConnectionState.Pairing -> "Pairing PIN required"
-            is NetworkConnectionState.TvFound -> "TV Found"
-            is NetworkConnectionState.Error -> "Wi-Fi Error"
+        TransportMode.WIFI_HOTSPOT -> when (universalState) {
+            is UniversalRemoteState.Connected -> "Connected: ${universalState.tv.brand.name} (${universalState.tv.ip})"
+            is UniversalRemoteState.Scanning -> "Scanning TVs…"
+            is UniversalRemoteState.Connecting -> "Connecting to TV…"
+            is UniversalRemoteState.WaitingForTvApproval -> "Waiting on TV…"
+            is UniversalRemoteState.PinRequired -> "PIN needed"
+            is UniversalRemoteState.Error -> "Error"
             else -> "Wi-Fi Disconnected"
         }
     }

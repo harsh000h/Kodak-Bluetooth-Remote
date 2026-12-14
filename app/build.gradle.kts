@@ -45,4 +45,5 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

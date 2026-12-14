@@ -12,9 +12,11 @@ import com.example.kodakremote.bluetooth.HidConnectionState
 import com.example.kodakremote.bluetooth.HidDescriptor
 import com.example.kodakremote.bluetooth.HidKey
 import com.example.kodakremote.bluetooth.HidRemoteManager
-import com.example.kodakremote.network.NetworkConnectionState
-import com.example.kodakremote.network.NetworkRemoteManager
 import com.example.kodakremote.network.TransportMode
+import com.example.kodakremote.network.universal.DiscoveredTv
+import com.example.kodakremote.network.universal.TvCommand
+import com.example.kodakremote.network.universal.UniversalRemoteManager
+import com.example.kodakremote.network.universal.UniversalRemoteState
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +26,7 @@ import kotlinx.coroutines.launch
 
 class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     private val hidManager = HidRemoteManager(app)
-    private val networkManager = NetworkRemoteManager(app)
+    private val universalManager = UniversalRemoteManager(app)
     private val typedCharChannel = Channel<Char>(Channel.UNLIMITED)
 
     private val _transportMode = MutableStateFlow(TransportMode.BLUETOOTH)
@@ -33,7 +35,9 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     val connectionState: StateFlow<HidConnectionState> = hidManager.state
     val pairedDevices: StateFlow<List<BluetoothDevice>> = hidManager.bondedDevices
     val discoveredBluetoothDevices: StateFlow<List<BluetoothDevice>> = hidManager.discoveredDevices
-    val networkState: StateFlow<NetworkConnectionState> = networkManager.networkState
+
+    val universalState: StateFlow<UniversalRemoteState> = universalManager.state
+    val connectedTv: StateFlow<DiscoveredTv?> = universalManager.connectedTv
 
     init {
         hidManager.start()
@@ -62,24 +66,20 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         if (_transportMode.value == TransportMode.BLUETOOTH) {
             hidManager.disconnect()
         } else {
-            networkManager.disconnect()
+            universalManager.disconnect()
         }
     }
 
-    fun scanWifiTvs() {
-        networkManager.scanForTvs()
+    fun scanAllTvs() {
+        universalManager.scan()
     }
 
-    fun connectWifiTv(ip: String, protocol: String) {
-        networkManager.connectDirect(ip, protocol)
+    fun connectToTv(tv: DiscoveredTv) {
+        universalManager.connectTo(tv)
     }
 
-    fun pairWifiTv(ip: String, pinCallback: (String) -> Unit) {
-        networkManager.pairAndConnect(ip, pinCallback)
-    }
-
-    fun submitWifiPairingPin(ip: String, pin: String) {
-        networkManager.submitPin(ip, pin)
+    fun submitPairingPin(pin: String) {
+        universalManager.submitPin(pin)
     }
 
     fun startBluetoothDiscovery() {
@@ -109,7 +109,16 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         } else {
-            networkManager.sendKey(key)
+            val cmd = mapHidKeyToTvCommand(key)
+            if (cmd != null) {
+                universalManager.sendCommand(cmd)
+            }
+        }
+    }
+
+    fun sendUniversalCommand(cmd: TvCommand) {
+        if (_transportMode.value == TransportMode.WIFI_HOTSPOT) {
+            universalManager.sendCommand(cmd)
         }
     }
 
@@ -123,7 +132,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         if (_transportMode.value == TransportMode.BLUETOOTH) {
             typedCharChannel.trySend(c)
         } else {
-            networkManager.sendTextChar(c)
+            universalManager.sendText(c.toString())
         }
     }
 
@@ -154,7 +163,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                 hidManager.sendKeyUp(HidDescriptor.REPORT_ID_KEYBOARD)
             }
         } else {
-            networkManager.sendBackspace()
+            universalManager.sendCommand(TvCommand.BACKSPACE)
         }
     }
 
@@ -166,7 +175,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                 hidManager.sendKeyUp(HidDescriptor.REPORT_ID_KEYBOARD)
             }
         } else {
-            networkManager.sendEnter()
+            universalManager.sendCommand(TvCommand.OK)
         }
     }
 
@@ -174,7 +183,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         if (_transportMode.value == TransportMode.BLUETOOTH) {
             hidManager.sendConsumer(0x0224)
         } else {
-            networkManager.sendKey(HidKey.CONSUMER_BACK)
+            universalManager.sendCommand(TvCommand.BACK)
         }
     }
 
@@ -182,10 +191,29 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         hidManager.refreshBondedDevices()
     }
 
+    private fun mapHidKeyToTvCommand(key: HidKey): TvCommand? {
+        return when (key) {
+            HidKey.UP -> TvCommand.UP
+            HidKey.DOWN -> TvCommand.DOWN
+            HidKey.LEFT -> TvCommand.LEFT
+            HidKey.RIGHT -> TvCommand.RIGHT
+            HidKey.ENTER -> TvCommand.OK
+            HidKey.CONSUMER_BACK, HidKey.KEY_ESCAPE -> TvCommand.BACK
+            HidKey.HOME -> TvCommand.HOME
+            HidKey.VOLUME_UP -> TvCommand.VOLUME_UP
+            HidKey.VOLUME_DOWN -> TvCommand.VOLUME_DOWN
+            HidKey.MUTE -> TvCommand.MUTE
+            HidKey.POWER -> TvCommand.POWER
+            HidKey.PLAY_PAUSE -> TvCommand.PLAY_PAUSE
+            HidKey.MENU -> TvCommand.MENU
+            else -> null
+        }
+    }
+
     override fun onCleared() {
         typedCharChannel.close()
         hidManager.stop()
-        networkManager.disconnect()
+        universalManager.disconnect()
         super.onCleared()
     }
 }
