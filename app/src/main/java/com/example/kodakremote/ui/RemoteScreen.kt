@@ -1,5 +1,7 @@
 package com.example.kodakremote.ui
 
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,10 +23,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.kodakremote.bluetooth.*
+import com.example.kodakremote.network.DiscoveredTv
+import com.example.kodakremote.network.NetworkConnectionState
+import com.example.kodakremote.network.TransportMode
 import com.example.kodakremote.ui.components.*
 import com.example.kodakremote.ui.theme.*
 import com.example.kodakremote.viewmodel.RemoteViewModel
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -39,13 +43,24 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
-    val state by viewModel.connectionState.collectAsState()
+    val transportMode by viewModel.transportMode.collectAsState()
+    val btState by viewModel.connectionState.collectAsState()
     val pairedDevices by viewModel.pairedDevices.collectAsState()
+    val discoveredBtDevices by viewModel.discoveredBluetoothDevices.collectAsState()
+    val networkState by viewModel.networkState.collectAsState()
+
     var showKeyboard by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
     var showDevicePicker by remember { mutableStateOf(false) }
+    var manualIp by remember { mutableStateOf("") }
+    var showPinDialog by remember { mutableStateOf(false) }
+    var pairingIp by remember { mutableStateOf("") }
+    var pairingPin by remember { mutableStateOf("") }
 
-    val isConnected = state is HidConnectionState.Connected
+    val isConnected = when (transportMode) {
+        TransportMode.BLUETOOTH -> btState is HidConnectionState.Connected
+        TransportMode.WIFI_HOTSPOT -> networkState is NetworkConnectionState.Connected
+    }
 
     KodakRemoteTheme {
         Scaffold(
@@ -59,39 +74,98 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                     .padding(24.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top Bar
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    StatusPill(state)
-                    IconButton(onClick = {
-                        when {
-                            state is HidConnectionState.Connected -> showDisconnectDialog = true
-                            else -> { viewModel.refreshPairedDevices(); showDevicePicker = true }
+                // Top section: Status Pill & Mode Toggle
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StatusPill(transportMode, btState, networkState)
+                        IconButton(onClick = {
+                            when {
+                                isConnected -> showDisconnectDialog = true
+                                else -> {
+                                    if (transportMode == TransportMode.BLUETOOTH) {
+                                        viewModel.refreshPairedDevices()
+                                    }
+                                    showDevicePicker = true
+                                }
+                            }
+                        }) {
+                            Icon(
+                                imageVector = if (transportMode == TransportMode.BLUETOOTH) Icons.Filled.Bluetooth else Icons.Filled.Wifi,
+                                contentDescription = "Connection options",
+                                tint = if (isConnected) Accent else OnSurface
+                            )
                         }
-                    }) {
-                        Icon(
-                            imageVector = Icons.Filled.Bluetooth,
-                            contentDescription = "Bluetooth connection",
-                            tint = if (state is HidConnectionState.Connected) Accent else OnSurface
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Segmented Mode Toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Surface),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (transportMode == TransportMode.BLUETOOTH) SurfaceHigh else Surface)
+                                .clickable { viewModel.setTransportMode(TransportMode.BLUETOOTH) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Bluetooth",
+                                color = if (transportMode == TransportMode.BLUETOOTH) Accent else OnSurfaceMuted,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (transportMode == TransportMode.WIFI_HOTSPOT) SurfaceHigh else Surface)
+                                .clickable { viewModel.setTransportMode(TransportMode.WIFI_HOTSPOT) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Wi-Fi / Hotspot",
+                                color = if (transportMode == TransportMode.WIFI_HOTSPOT) Accent else OnSurfaceMuted,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+
+                    if (transportMode == TransportMode.WIFI_HOTSPOT) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Turn on Hotspot → connect TV to phone Hotspot → Scan",
+                            color = OnSurfaceMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 4.dp)
                         )
                     }
                 }
 
-                if (state is HidConnectionState.MissingPermissions) {
+                if (btState is HidConnectionState.MissingPermissions && transportMode == TransportMode.BLUETOOTH) {
                     Surface(
                         color = Danger.copy(alpha = 0.15f),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                     ) {
-                        Row(Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Warning, null, tint = Danger)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                "Bluetooth permission required. Grant it in Settings → Apps → Kodak Remote → Permissions.",
+                                "Bluetooth permission required. Grant in Settings.",
                                 color = Danger,
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -146,41 +220,182 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
 
             if (showDevicePicker) {
                 ModalBottomSheet(
-                    onDismissRequest = { showDevicePicker = false },
+                    onDismissRequest = {
+                        if (transportMode == TransportMode.BLUETOOTH) viewModel.stopBluetoothDiscovery()
+                        showDevicePicker = false
+                    },
                     containerColor = Surface
                 ) {
-                    Column(Modifier.padding(24.dp)) {
-                        Text("Connect to TV", style = MaterialTheme.typography.titleLarge, color = OnSurface)
+                    Column(Modifier.padding(24.dp).fillMaxWidth()) {
+                        Text(
+                            if (transportMode == TransportMode.BLUETOOTH) "Connect Bluetooth TV" else "Connect Wi-Fi / Hotspot TV",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = OnSurface
+                        )
                         Spacer(Modifier.height(16.dp))
-                        if (pairedDevices.isEmpty()) {
-                            Text("No paired devices.\nPair your phone to the Kodak TV first:\nTV Settings → Remotes & Accessories → Add accessory",
-                                color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
-                        } else {
-                            pairedDevices.forEach { device ->
-                                Surface(
-                                    color = SurfaceHigh,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                                        .clickable {
-                                            viewModel.connect(device)
-                                            showDevicePicker = false
-                                        }
-                                ) {
-                                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Filled.Bluetooth, null, tint = OnSurface)
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(device.name ?: "Unknown device", color = OnSurface, style = MaterialTheme.typography.titleMedium)
-                                            Text(device.address, color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
-                                        }
-                                        Text("Connect", color = Accent, style = MaterialTheme.typography.titleMedium)
+
+                        if (transportMode == TransportMode.BLUETOOTH) {
+                            Text("Paired Devices", style = MaterialTheme.typography.titleMedium, color = Accent)
+                            Spacer(Modifier.height(8.dp))
+                            if (pairedDevices.isEmpty()) {
+                                Text("No paired devices found.", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                            } else {
+                                pairedDevices.forEach { device ->
+                                    BluetoothDeviceRow(device, "Connect") {
+                                        viewModel.connect(device)
+                                        showDevicePicker = false
                                     }
                                 }
+                            }
+
+                            Spacer(Modifier.height(16.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Nearby Devices", style = MaterialTheme.typography.titleMedium, color = Accent)
+                                TextButton(onClick = { viewModel.startBluetoothDiscovery() }) {
+                                    Text("Scan", color = Accent)
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            if (discoveredBtDevices.isEmpty()) {
+                                Text("Tap Scan to find nearby unpaired TVs.", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                            } else {
+                                discoveredBtDevices.forEach { device ->
+                                    BluetoothDeviceRow(device, "Pair & Connect") {
+                                        viewModel.connect(device)
+                                        showDevicePicker = false
+                                    }
+                                }
+                            }
+                        } else {
+                            // Wi-Fi / Hotspot connection UI
+                            Button(
+                                onClick = { viewModel.scanWifiTvs() },
+                                colors = ButtonDefaults.buttonColors(containerColor = AccentMuted),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Scan Wi-Fi / Hotspot Network", color = Accent)
+                            }
+
+                            Spacer(Modifier.height(16.dp))
+
+                            when (networkState) {
+                                is NetworkConnectionState.Scanning -> {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Accent)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("Scanning subnet for Android TV / ADB...", color = OnSurfaceMuted)
+                                }
+                                is NetworkConnectionState.TvFound -> {
+                                    val list = (networkState as NetworkConnectionState.TvFound).list
+                                    Text("Discovered TVs:", color = OnSurface, style = MaterialTheme.typography.titleMedium)
+                                    Spacer(Modifier.height(8.dp))
+                                    list.forEach { tv ->
+                                        Surface(
+                                            color = SurfaceHigh,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                                .clickable {
+                                                    if (tv.protocol == "AndroidTVRemote") {
+                                                        pairingIp = tv.ip
+                                                        viewModel.pairWifiTv(tv.ip) { msg ->
+                                                            showPinDialog = true
+                                                        }
+                                                    } else {
+                                                        viewModel.connectWifiTv(tv.ip, tv.protocol)
+                                                    }
+                                                    showDevicePicker = false
+                                                }
+                                        ) {
+                                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Filled.Tv, null, tint = Accent)
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(tv.name, color = OnSurface, style = MaterialTheme.typography.titleMedium)
+                                                    Text("${tv.ip}:${tv.port} (${tv.protocol})", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                                                }
+                                                Text("Connect", color = Accent)
+                                            }
+                                        }
+                                    }
+                                }
+                                is NetworkConnectionState.Error -> {
+                                    Text("Error: ${(networkState as NetworkConnectionState.Error).msg}", color = Danger)
+                                }
+                                else -> {}
+                            }
+
+                            Spacer(Modifier.height(24.dp))
+                            Text("Manual TV IP Address", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = manualIp,
+                                onValueChange = { manualIp = it },
+                                label = { Text("TV IP (e.g. 192.168.43.10)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Accent,
+                                    unfocusedBorderColor = Outline,
+                                    focusedLabelColor = Accent,
+                                    cursorColor = Accent
+                                )
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Button(
+                                onClick = {
+                                    if (manualIp.isNotBlank()) {
+                                        pairingIp = manualIp.trim()
+                                        viewModel.pairWifiTv(pairingIp) {
+                                            showPinDialog = true
+                                        }
+                                        showDevicePicker = false
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Pair & Connect via Wi-Fi", color = Background)
                             }
                         }
                         Spacer(Modifier.height(24.dp))
                     }
                 }
+            }
+
+            if (showPinDialog) {
+                AlertDialog(
+                    onDismissRequest = { showPinDialog = false },
+                    title = { Text("Enter TV Pairing PIN", color = OnSurface) },
+                    text = {
+                        Column {
+                            Text("Check your TV screen for the 6-digit pairing code.", color = OnSurfaceMuted)
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedTextField(
+                                value = pairingPin,
+                                onValueChange = { pairingPin = it },
+                                label = { Text("6-digit PIN") },
+                                singleLine = true
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            viewModel.submitWifiPairingPin(pairingIp, pairingPin)
+                            showPinDialog = false
+                        }) {
+                            Text("Pair", color = Accent)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showPinDialog = false }) {
+                            Text("Cancel", color = OnSurfaceMuted)
+                        }
+                    },
+                    containerColor = Surface
+                )
             }
 
             if (showKeyboard) {
@@ -211,15 +426,54 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
     }
 }
 
+@SuppressLint("MissingPermission")
 @Composable
-fun StatusPill(state: HidConnectionState) {
-    val bgColor = if (state is HidConnectionState.Connected) AccentMuted else Surface
-    val textColor = if (state is HidConnectionState.Connected) Accent else OnSurfaceMuted
-    val text = when (state) {
-        is HidConnectionState.Connected -> "Connected"
-        is HidConnectionState.Connecting -> "Connecting…"
-        is HidConnectionState.MissingPermissions -> "Permissions needed"
-        else -> "Disconnected"
+fun BluetoothDeviceRow(device: BluetoothDevice, actionLabel: String, onClick: () -> Unit) {
+    Surface(
+        color = SurfaceHigh,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable(onClick = onClick)
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Bluetooth, null, tint = OnSurface)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(device.name ?: "Unknown Device", color = OnSurface, style = MaterialTheme.typography.titleMedium)
+                Text(device.address, color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(actionLabel, color = Accent, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
+fun StatusPill(mode: TransportMode, btState: HidConnectionState, netState: NetworkConnectionState) {
+    val isConnected = when (mode) {
+        TransportMode.BLUETOOTH -> btState is HidConnectionState.Connected
+        TransportMode.WIFI_HOTSPOT -> netState is NetworkConnectionState.Connected
+    }
+    val isConnecting = when (mode) {
+        TransportMode.BLUETOOTH -> btState is HidConnectionState.Connecting
+        TransportMode.WIFI_HOTSPOT -> netState is NetworkConnectionState.Scanning || netState is NetworkConnectionState.Pairing
+    }
+
+    val bgColor = if (isConnected) AccentMuted else Surface
+    val textColor = if (isConnected) Accent else OnSurfaceMuted
+    val text = when (mode) {
+        TransportMode.BLUETOOTH -> when (btState) {
+            is HidConnectionState.Connected -> "BT Connected"
+            is HidConnectionState.Connecting -> "Connecting…"
+            is HidConnectionState.MissingPermissions -> "No BT Permission"
+            else -> "BT Disconnected"
+        }
+        TransportMode.WIFI_HOTSPOT -> when (netState) {
+            is NetworkConnectionState.Connected -> "Wi-Fi Connected (${netState.host})"
+            is NetworkConnectionState.Scanning -> "Scanning Wi-Fi…"
+            is NetworkConnectionState.Pairing -> "Pairing PIN required"
+            is NetworkConnectionState.TvFound -> "TV Found"
+            is NetworkConnectionState.Error -> "Wi-Fi Error"
+            else -> "Wi-Fi Disconnected"
+        }
     }
 
     Row(
@@ -230,7 +484,7 @@ fun StatusPill(state: HidConnectionState) {
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (state is HidConnectionState.Connecting) {
+        if (isConnecting) {
             val infiniteTransition = rememberInfiniteTransition(label = "pulse")
             val alpha by infiniteTransition.animateFloat(
                 initialValue = 0.4f,
@@ -240,7 +494,7 @@ fun StatusPill(state: HidConnectionState) {
             )
             Box(Modifier.size(8.dp).clip(CircleShape).background(Accent.copy(alpha = alpha)))
             Spacer(Modifier.width(8.dp))
-        } else if (state is HidConnectionState.Connected) {
+        } else if (isConnected) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(Accent))
             Spacer(Modifier.width(8.dp))
         }

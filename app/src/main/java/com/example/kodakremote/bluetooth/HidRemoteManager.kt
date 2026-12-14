@@ -8,6 +8,8 @@ import android.bluetooth.BluetoothHidDeviceAppSdpSettings
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
@@ -38,6 +40,27 @@ class HidRemoteManager(private val context: Context) {
 
     private val _bondedDevices = MutableStateFlow<List<BluetoothDevice>>(emptyList())
     val bondedDevices: StateFlow<List<BluetoothDevice>> = _bondedDevices
+
+    private val _discoveredDevices = MutableStateFlow<List<BluetoothDevice>>(emptyList())
+    val discoveredDevices: StateFlow<List<BluetoothDevice>> = _discoveredDevices
+
+    private val receiver = object : android.content.BroadcastReceiver() {
+        @SuppressLint("MissingPermission")
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                BluetoothDevice.ACTION_FOUND -> {
+                    val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                    if (device != null) {
+                        val current = _discoveredDevices.value.toMutableList()
+                        if (!current.any { it.address == device.address }) {
+                            current.add(device)
+                            _discoveredDevices.value = current
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     private val callback = object : BluetoothHidDevice.Callback() {
         override fun onConnectionStateChanged(device: BluetoothDevice, state: Int) {
@@ -106,7 +129,36 @@ class HidRemoteManager(private val context: Context) {
         }
     }
 
+    @SuppressLint("MissingPermission")
+    fun startDiscovery() {
+        if (Build.VERSION.SDK_INT >= 31 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN)
+            != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        if (adapter.isDiscovering) {
+            adapter.cancelDiscovery()
+        }
+        _discoveredDevices.value = emptyList()
+        val filter = IntentFilter(BluetoothDevice.ACTION_FOUND)
+        try {
+            context.registerReceiver(receiver, filter)
+        } catch (e: Exception) {}
+        adapter.startDiscovery()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun stopDiscovery() {
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+        adapter?.cancelDiscovery()
+        try {
+            context.unregisterReceiver(receiver)
+        } catch (e: Exception) {}
+    }
+
     fun stop() {
+        stopDiscovery()
         hidDevice?.unregisterApp()
         hidDevice?.let {
             context.getSystemService(BluetoothManager::class.java)?.adapter
