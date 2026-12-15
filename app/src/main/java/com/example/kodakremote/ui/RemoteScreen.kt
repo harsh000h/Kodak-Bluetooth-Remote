@@ -114,7 +114,16 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        StatusPill(transportMode, btState, universalState, connectedTv)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(id = com.example.kodakremote.R.drawable.ic_remote_logo),
+                                contentDescription = "App Logo",
+                                tint = Accent,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            StatusPill(transportMode, btState, universalState, connectedTv)
+                        }
                         IconButton(onClick = {
                             when {
                                 isConnected -> showDisconnectDialog = true
