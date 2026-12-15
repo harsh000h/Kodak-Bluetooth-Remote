@@ -78,6 +78,18 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         universalManager.connectTo(tv)
     }
 
+    fun connectManualIp(ip: String) {
+        universalManager.connectManualIp(ip)
+    }
+
+    suspend fun runDiagnostics(ip: String): Map<Int, Boolean> {
+        return universalManager.runDiagnostics(ip)
+    }
+
+    fun getLocalIpInfo(): String {
+        return universalManager.getLocalIpInfo()
+    }
+
     fun submitPairingPin(pin: String) {
         universalManager.submitPin(pin)
     }

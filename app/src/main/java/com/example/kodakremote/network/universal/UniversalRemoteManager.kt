@@ -1,12 +1,18 @@
 package com.example.kodakremote.network.universal
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Socket
 
 sealed class UniversalRemoteState {
     object Idle : UniversalRemoteState()
@@ -20,6 +26,7 @@ sealed class UniversalRemoteState {
 }
 
 class UniversalRemoteManager(private val context: Context) {
+    private val tag = "UniRemote"
     private val scope = CoroutineScope(Dispatchers.IO)
     private val scanner = UniversalTvScanner(context)
 
@@ -59,10 +66,22 @@ class UniversalRemoteManager(private val context: Context) {
                     }
                 }
                 if (foundList.isEmpty()) {
-                    _state.value = UniversalRemoteState.Error("No smart TVs found on local network/hotspot")
+                    val errMsg = "No reachable TV found on subnets [IOException: No devices responded on ports 6467, 8001, 3000, 8060, 1925, 5555]"
+                    Log.e(tag, errMsg)
+                    _state.value = UniversalRemoteState.Error(errMsg)
                 }
+            } catch (e: SecurityException) {
+                val errMsg = "Permission denied: grant Nearby Wi-Fi / Location [SecurityException: ${e.message}]"
+                Log.e(tag, errMsg, e)
+                _state.value = UniversalRemoteState.Error(errMsg)
+            } catch (e: IOException) {
+                val errMsg = "Hotspot AP isolation may be blocking ports 6467/6466 [IOException: ${e.message}]"
+                Log.e(tag, errMsg, e)
+                _state.value = UniversalRemoteState.Error(errMsg)
             } catch (e: Exception) {
-                _state.value = UniversalRemoteState.Error(e.message ?: "Scan failed")
+                val errMsg = "No reachable TV found on subnets [${e.javaClass.simpleName}: ${e.message}]"
+                Log.e(tag, errMsg, e)
+                _state.value = UniversalRemoteState.Error(errMsg)
             }
         }
     }
@@ -70,59 +89,159 @@ class UniversalRemoteManager(private val context: Context) {
     fun connectTo(tv: DiscoveredTv) {
         _state.value = UniversalRemoteState.Connecting(tv)
         scope.launch {
-            val client = createClient(tv)
-            activeClient = client
-            val success = client.connect(tv.ip, tv.port) { prompt ->
-                when (prompt) {
-                    is PairingPrompt.PinRequired -> {
-                        _state.value = UniversalRemoteState.PinRequired(tv, prompt.promptText)
+            try {
+                val client = createClient(tv)
+                activeClient = client
+                val success = client.connect(tv.ip, tv.port) { prompt ->
+                    when (prompt) {
+                        is PairingPrompt.PinRequired -> {
+                            _state.value = UniversalRemoteState.PinRequired(tv, prompt.promptText)
+                        }
+                        is PairingPrompt.AcceptOnTv -> {
+                            _state.value = UniversalRemoteState.WaitingForTvApproval
+                        }
+                        else -> {}
                     }
-                    is PairingPrompt.AcceptOnTv -> {
-                        _state.value = UniversalRemoteState.WaitingForTvApproval
+                }
+
+                if (success) {
+                    _connectedTv.value = tv
+                    _state.value = UniversalRemoteState.Connected(tv)
+                    saveLastConnected(tv)
+                } else if (_state.value !is UniversalRemoteState.PinRequired && _state.value !is UniversalRemoteState.WaitingForTvApproval) {
+                    val errMsg = "Failed to connect to ${tv.name} on port ${tv.port}"
+                    Log.e(tag, errMsg)
+                    _state.value = UniversalRemoteState.Error(errMsg)
+                }
+            } catch (e: Exception) {
+                val errMsg = "Connection exception to ${tv.ip} [${e.javaClass.simpleName}: ${e.message}]"
+                Log.e(tag, errMsg, e)
+                _state.value = UniversalRemoteState.Error(errMsg)
+            }
+        }
+    }
+
+    fun connectManualIp(ip: String) {
+        val dummyTv = DiscoveredTv(ip, 6467, TvBrand.ANDROID_TV, "Manual IP", "Android TV ($ip)", true)
+        _state.value = UniversalRemoteState.Connecting(dummyTv)
+        scope.launch {
+            try {
+                // Try Android TV Remote v2 first (port 6467 or 6466)
+                val port6467Open = testPort(ip, 6467, 1000)
+                val port6466Open = testPort(ip, 6466, 1000)
+                if (port6467Open || port6466Open) {
+                    val activePort = if (port6467Open) 6467 else 6466
+                    val tv = DiscoveredTv(ip, activePort, TvBrand.ANDROID_TV, "Android TV", "Android TV ($ip)", true)
+                    connectTo(tv)
+                    return@launch
+                }
+
+                // Try ADB (5555) next
+                if (testPort(ip, 5555, 1000)) {
+                    val tv = DiscoveredTv(ip, 5555, TvBrand.ADB_WIFI, "ADB over Wi-Fi", "ADB TV ($ip)", false)
+                    connectTo(tv)
+                    return@launch
+                }
+
+                // If both fail, show exact error as requested
+                val err1 = "Port 6467 refused - check TV Android TV Remote Service"
+                val err2 = "Port 5555 refused - enable Network Debugging on TV"
+                val combined = "$err1; $err2"
+                Log.e(tag, combined)
+                _state.value = UniversalRemoteState.Error(combined)
+            } catch (e: Exception) {
+                val errMsg = "Manual connection failed [${e.javaClass.simpleName}: ${e.message}]"
+                Log.e(tag, errMsg, e)
+                _state.value = UniversalRemoteState.Error(errMsg)
+            }
+        }
+    }
+
+    suspend fun runDiagnostics(ip: String): Map<Int, Boolean> = withContext(Dispatchers.IO) {
+        val ports = listOf(6467, 6466, 8060, 8001, 3000, 1925, 5555)
+        val results = mutableMapOf<Int, Boolean>()
+        for (port in ports) {
+            results[port] = testPort(ip, port, 400)
+        }
+        Log.i(tag, "Diagnostics for $ip: $results")
+        results
+    }
+
+    fun getLocalIpInfo(): String {
+        try {
+            val interfaces = NetworkInterface.getNetworkInterfaces()
+            while (interfaces.hasMoreElements()) {
+                val intf = interfaces.nextElement()
+                val addrs = intf.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (!addr.isLoopbackAddress && addr is java.net.Inet4Address) {
+                        return "${addr.hostAddress} (${intf.name})"
                     }
-                    else -> {}
                 }
             }
+        } catch (e: Exception) {}
+        return "Unknown"
+    }
 
-            if (success) {
-                _connectedTv.value = tv
-                _state.value = UniversalRemoteState.Connected(tv)
-                saveLastConnected(tv)
-            } else if (_state.value !is UniversalRemoteState.PinRequired && _state.value !is UniversalRemoteState.WaitingForTvApproval) {
-                _state.value = UniversalRemoteState.Error("Failed to connect to ${tv.name}")
-            }
+    private fun testPort(ip: String, port: Int, timeoutMs: Int): Boolean {
+        return try {
+            val s = Socket()
+            s.connect(InetSocketAddress(ip, port), timeoutMs)
+            s.close()
+            true
+        } catch (e: Exception) {
+            false
         }
     }
 
     fun submitPin(pin: String) {
         val tv = _connectedTv.value ?: (state.value as? UniversalRemoteState.PinRequired)?.tv ?: return
         scope.launch {
-            val client = activeClient ?: return@launch
-            val success = client.submitPin(pin)
-            if (success) {
-                _connectedTv.value = tv
-                _state.value = UniversalRemoteState.Connected(tv)
-                saveLastConnected(tv)
-            } else {
-                _state.value = UniversalRemoteState.Error("Pairing failed / Invalid PIN")
+            try {
+                val client = activeClient ?: return@launch
+                val success = client.submitPin(pin)
+                if (success) {
+                    _connectedTv.value = tv
+                    _state.value = UniversalRemoteState.Connected(tv)
+                    saveLastConnected(tv)
+                } else {
+                    val errMsg = "Pairing failed / Invalid PIN for ${tv.name}"
+                    Log.e(tag, errMsg)
+                    _state.value = UniversalRemoteState.Error(errMsg)
+                }
+            } catch (e: Exception) {
+                val errMsg = "PIN submission exception [${e.javaClass.simpleName}: ${e.message}]"
+                Log.e(tag, errMsg, e)
+                _state.value = UniversalRemoteState.Error(errMsg)
             }
         }
     }
 
     fun sendCommand(cmd: TvCommand, longPress: Boolean = false) {
         scope.launch {
-            activeClient?.sendCommand(cmd, longPress)
+            try {
+                activeClient?.sendCommand(cmd, longPress)
+            } catch (e: Exception) {
+                Log.e(tag, "Error sending command ${cmd.name}: ${e.message}", e)
+            }
         }
     }
 
     fun sendText(text: String) {
         scope.launch {
-            activeClient?.sendText(text)
+            try {
+                activeClient?.sendText(text)
+            } catch (e: Exception) {
+                Log.e(tag, "Error sending text: ${e.message}", e)
+            }
         }
     }
 
     fun disconnect() {
-        activeClient?.disconnect()
+        try {
+            activeClient?.disconnect()
+        } catch (e: Exception) {}
         activeClient = null
         _connectedTv.value = null
         _state.value = UniversalRemoteState.Idle

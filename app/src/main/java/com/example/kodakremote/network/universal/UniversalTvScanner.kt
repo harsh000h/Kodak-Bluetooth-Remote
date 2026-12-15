@@ -2,6 +2,7 @@ package com.example.kodakremote.network.universal
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -11,12 +12,14 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
 import java.util.concurrent.TimeUnit
 
 class UniversalTvScanner(private val context: Context) {
+    private val tag = "UniRemote"
     private val client = OkHttpClient.Builder()
         .connectTimeout(250, TimeUnit.MILLISECONDS)
         .readTimeout(250, TimeUnit.MILLISECONDS)
@@ -29,13 +32,19 @@ class UniversalTvScanner(private val context: Context) {
         }
         try {
             multicastLock?.acquire()
-        } catch (e: Exception) {}
+        } catch (e: SecurityException) {
+            val errMsg = "Permission denied: grant Nearby Wi-Fi / Location [SecurityException: ${e.message}]"
+            Log.e(tag, errMsg, e)
+            throw SecurityException(errMsg, e)
+        } catch (e: Exception) {
+            Log.w(tag, "Failed to acquire multicast lock: ${e.message}", e)
+        }
 
         val discovered = mutableListOf<DiscoveredTv>()
         val subnets = mutableSetOf<String>()
 
-        // 1. Enumerate local interface IPv4 subnets
         try {
+            // 1. Enumerate local interface IPv4 subnets
             val interfaces = NetworkInterface.getNetworkInterfaces()
             while (interfaces.hasMoreElements()) {
                 val intf = interfaces.nextElement()
@@ -51,7 +60,19 @@ class UniversalTvScanner(private val context: Context) {
                     }
                 }
             }
-        } catch (e: Exception) {}
+        } catch (e: SecurityException) {
+            val errMsg = "Permission denied: grant Nearby Wi-Fi / Location [SecurityException: ${e.message}]"
+            Log.e(tag, errMsg, e)
+            throw SecurityException(errMsg, e)
+        } catch (e: IOException) {
+            val errMsg = "Hotspot AP isolation may be blocking ports 6467/6466 [IOException: ${e.message}]"
+            Log.e(tag, errMsg, e)
+            throw IOException(errMsg, e)
+        } catch (e: Exception) {
+            val errMsg = "No reachable TV found on subnets [${e.javaClass.simpleName}: ${e.message}]"
+            Log.e(tag, errMsg, e)
+            throw RuntimeException(errMsg, e)
+        }
 
         // Add standard hotspot/router subnets
         subnets.add("192.168.43")
@@ -81,28 +102,51 @@ class UniversalTvScanner(private val context: Context) {
         val semaphore = Semaphore(64)
         val jobs = mutableListOf<kotlinx.coroutines.Deferred<Unit>>()
 
-        for (subnet in subnets) {
-            for (i in 1..254) {
-                val ip = "$subnet.$i"
-                jobs.add(
-                    async(Dispatchers.IO) {
-                        semaphore.withPermit {
-                            val tv = probeIp(ip)
-                            if (tv != null) {
-                                synchronized(discovered) {
-                                    if (!discovered.any { it.ip == tv.ip && it.brand == tv.brand }) {
-                                        discovered.add(tv)
-                                        onTvFound(tv)
+        try {
+            for (subnet in subnets) {
+                for (i in 1..254) {
+                    val ip = "$subnet.$i"
+                    jobs.add(
+                        async(Dispatchers.IO) {
+                            semaphore.withPermit {
+                                try {
+                                    val tv = probeIp(ip)
+                                    if (tv != null) {
+                                        synchronized(discovered) {
+                                            if (!discovered.any { it.ip == tv.ip && it.brand == tv.brand }) {
+                                                discovered.add(tv)
+                                                onTvFound(tv)
+                                            }
+                                        }
                                     }
+                                } catch (e: SecurityException) {
+                                    Log.e(tag, "Probe SecurityException on $ip: ${e.message}", e)
+                                } catch (e: IOException) {
+                                    // Normal during scanning when ports are closed/refused
+                                } catch (e: Exception) {
+                                    Log.w(tag, "Probe exception on $ip: ${e.message}")
                                 }
                             }
+                            Unit
                         }
-                    }
-                )
+                    )
+                }
             }
-        }
 
-        jobs.awaitAll()
+            jobs.awaitAll()
+        } catch (e: SecurityException) {
+            val errMsg = "Permission denied: grant Nearby Wi-Fi / Location [SecurityException: ${e.message}]"
+            Log.e(tag, errMsg, e)
+            throw SecurityException(errMsg, e)
+        } catch (e: IOException) {
+            val errMsg = "Hotspot AP isolation may be blocking ports 6467/6466 [IOException: ${e.message}]"
+            Log.e(tag, errMsg, e)
+            throw IOException(errMsg, e)
+        } catch (e: Exception) {
+            val errMsg = "No reachable TV found on subnets [${e.javaClass.simpleName}: ${e.message}]"
+            Log.e(tag, errMsg, e)
+            throw RuntimeException(errMsg, e)
+        }
 
         try {
             multicastLock?.release()

@@ -32,6 +32,18 @@ import com.example.kodakremote.network.universal.UniversalRemoteState
 import com.example.kodakremote.ui.components.*
 import com.example.kodakremote.ui.theme.*
 import com.example.kodakremote.viewmodel.RemoteViewModel
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -314,9 +326,183 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                 }
                             }
                         } else {
-                            // Universal Wi-Fi Smart TV Picker
+                            // Universal Wi-Fi Smart TV Picker - Manual IP as Primary Fallback
+                            val context = LocalContext.current
+                            val coroutineScope = rememberCoroutineScope()
+                            var permissionDeniedState by remember { mutableStateOf(false) }
+                            var diagnosticResults by remember { mutableStateOf<Map<Int, Boolean>?>(null) }
+                            var isRunningDiagnostics by remember { mutableStateOf(false) }
+
+                            val requiredPermissions = remember {
+                                val list = mutableListOf<String>()
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    list.add(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+                                } else {
+                                    list.add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
+                                    list.add(android.Manifest.permission.BLUETOOTH_SCAN)
+                                }
+                                list.toTypedArray()
+                            }
+
+                            val permissionLauncher = rememberLauncherForActivityResult(
+                                ActivityResultContracts.RequestMultiplePermissions()
+                            ) { results ->
+                                val allGranted = results.values.all { it }
+                                if (allGranted) {
+                                    permissionDeniedState = false
+                                    viewModel.scanAllTvs()
+                                } else {
+                                    permissionDeniedState = true
+                                }
+                            }
+
+                            if (permissionDeniedState) {
+                                Surface(
+                                    color = Danger.copy(alpha = 0.15f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text("Permissions Required", color = Danger, style = MaterialTheme.typography.titleSmall)
+                                        Text("Nearby Wi-Fi / Location permission is required to scan local TVs and bypass AP isolation restrictions.", color = Danger, style = MaterialTheme.typography.bodySmall)
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = { permissionLauncher.launch(requiredPermissions) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = Danger)
+                                            ) {
+                                                Text("Grant Permission")
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                                    context.startActivity(intent)
+                                                },
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger)
+                                            ) {
+                                                Text("Open Settings")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 1. Manual IP (Primary Fallback)
+                            Text("Manual TV IP Address (Primary Fallback)", color = Accent, style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = manualIp,
+                                onValueChange = { manualIp = it },
+                                label = { Text("TV IP (e.g. 192.168.43.15)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Accent,
+                                    unfocusedBorderColor = Outline,
+                                    focusedLabelColor = Accent,
+                                    cursorColor = Accent
+                                )
+                            )
+                            Spacer(Modifier.height(8.dp))
                             Button(
-                                onClick = { viewModel.scanAllTvs() },
+                                onClick = {
+                                    if (manualIp.isNotBlank()) {
+                                        viewModel.connectManualIp(manualIp.trim())
+                                        showDevicePicker = false
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                                modifier = Modifier.fillMaxWidth().height(50.dp),
+                                shape = RoundedCornerShape(25.dp)
+                            ) {
+                                Text("Connect Manually (Try v2 / ADB)", color = Background, style = MaterialTheme.typography.titleMedium)
+                            }
+
+                            Spacer(Modifier.height(16.dp))
+
+                            // Diagnostics Section
+                            Text("Network Diagnostics", color = OnSurfaceMuted, style = MaterialTheme.typography.labelMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text("Local IP / Subnet: ${viewModel.getLocalIpInfo()}", color = OnSurfaceMuted, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = {
+                                    if (manualIp.isNotBlank()) {
+                                        isRunningDiagnostics = true
+                                        coroutineScope.launch {
+                                            diagnosticResults = viewModel.runDiagnostics(manualIp.trim())
+                                            isRunningDiagnostics = false
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = SurfaceHigh),
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                if (isRunningDiagnostics) {
+                                    CircularProgressIndicator(color = Accent, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Testing ports...", color = OnSurface)
+                                } else {
+                                    Icon(Icons.Filled.NetworkCheck, null, tint = Accent)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Run Port Diagnostics on IP", color = OnSurface, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+
+                            if (diagnosticResults != null) {
+                                Spacer(Modifier.height(8.dp))
+                                Surface(
+                                    color = SurfaceHigh,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text("Port Test Results:", color = Accent, style = MaterialTheme.typography.titleSmall)
+                                        Spacer(Modifier.height(4.dp))
+                                        diagnosticResults!!.forEach { (port, open) ->
+                                            val portName = when (port) {
+                                                6467 -> "Android TV v2"
+                                                6466 -> "Android TV v2 alt"
+                                                8060 -> "Roku ECP"
+                                                8001 -> "Samsung Tizen"
+                                                3000 -> "LG WebOS"
+                                                1925 -> "Philips JointSpace"
+                                                5555 -> "ADB Wi-Fi"
+                                                else -> "Port $port"
+                                            }
+                                            val statusText = if (open) "OPEN" else "REFUSED"
+                                            val statusColor = if (open) Accent else Danger
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text("Port $port ($portName)", color = OnSurface, style = MaterialTheme.typography.bodySmall)
+                                                Text(statusText, color = statusColor, style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(20.dp))
+
+                            // 2. Scan Local Network
+                            Button(
+                                onClick = {
+                                    val hasPermission = requiredPermissions.all {
+                                        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+                                    }
+                                    if (hasPermission) {
+                                        permissionDeniedState = false
+                                        viewModel.scanAllTvs()
+                                    } else {
+                                        permissionLauncher.launch(requiredPermissions)
+                                    }
+                                },
                                 colors = ButtonDefaults.buttonColors(containerColor = AccentMuted),
                                 modifier = Modifier.fillMaxWidth().height(50.dp),
                                 shape = RoundedCornerShape(25.dp)
@@ -345,7 +531,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                     Text("Discovered Smart TVs (${list.size}):", color = OnSurfaceMuted, style = MaterialTheme.typography.labelMedium)
                                     Spacer(Modifier.height(8.dp))
                                     LazyColumn(
-                                        modifier = Modifier.heightIn(max = 240.dp),
+                                        modifier = Modifier.heightIn(max = 200.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         items(list) { tv ->
@@ -357,56 +543,56 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                     }
                                 }
                                 is UniversalRemoteState.Error -> {
+                                    val errorMsg = (universalState as UniversalRemoteState.Error).msg
+                                    val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     Surface(
                                         color = Danger.copy(alpha = 0.15f),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text(
-                                            "No TVs found. Ensure TV is on same Wi-Fi/Hotspot. Try manual IP below.",
-                                            color = Danger,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            modifier = Modifier.padding(16.dp)
-                                        )
+                                        Column(modifier = Modifier.padding(16.dp)) {
+                                            Text("Scan / Connection Error:", color = Danger, style = MaterialTheme.typography.titleSmall)
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(errorMsg, color = Danger, style = MaterialTheme.typography.bodyMedium)
+                                            Spacer(Modifier.height(12.dp))
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        clipboardManager?.setPrimaryClip(ClipData.newPlainText("Error", errorMsg))
+                                                    },
+                                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger)
+                                                ) {
+                                                    Icon(Icons.Filled.ContentCopy, null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Copy error")
+                                                }
+                                                Button(
+                                                    onClick = {
+                                                        val hasPermission = requiredPermissions.all {
+                                                            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+                                                        }
+                                                        if (hasPermission) {
+                                                            viewModel.scanAllTvs()
+                                                        } else {
+                                                            permissionLauncher.launch(requiredPermissions)
+                                                        }
+                                                    },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Danger)
+                                                ) {
+                                                    Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Retry Scan")
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 else -> {
-                                    Text("Tip: Connect your TV to this phone's hotspot, then tap Scan.", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                                    Text("Tip: Ensure TV and phone are on the same Wi-Fi or phone hotspot.", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
                                 }
-                            }
-
-                            Spacer(Modifier.height(20.dp))
-                            Text("Manual TV IP Address", color = OnSurfaceMuted, style = MaterialTheme.typography.labelMedium)
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = manualIp,
-                                onValueChange = { manualIp = it },
-                                label = { Text("TV IP (e.g. 192.168.43.15)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Accent,
-                                    unfocusedBorderColor = Outline,
-                                    focusedLabelColor = Accent,
-                                    cursorColor = Accent
-                                )
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Button(
-                                onClick = {
-                                    if (manualIp.isNotBlank()) {
-                                        val ip = manualIp.trim()
-                                        val tv = DiscoveredTv(ip, 8001, TvBrand.ANDROID_TV, "Manual IP", "Smart TV ($ip)", true)
-                                        viewModel.connectToTv(tv)
-                                        showDevicePicker = false
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                                modifier = Modifier.fillMaxWidth().height(50.dp),
-                                shape = RoundedCornerShape(25.dp)
-                            ) {
-                                Text("Connect Manually", color = Background, style = MaterialTheme.typography.titleMedium)
                             }
                         }
                         Spacer(Modifier.height(24.dp))
