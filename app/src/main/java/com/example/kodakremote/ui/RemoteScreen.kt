@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.kodakremote.bluetooth.*
 import com.example.kodakremote.network.TransportMode
+import com.example.kodakremote.ir.IrBrand
 import com.example.kodakremote.network.universal.DiscoveredTv
 import com.example.kodakremote.network.universal.TvBrand
 import com.example.kodakremote.network.universal.UniversalRemoteState
@@ -89,9 +90,14 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
         }
     }
 
+    val irAvailable by viewModel.irAvailable.collectAsState()
+    val selectedIrBrand by viewModel.selectedIrBrand.collectAsState()
+    var showIrBrandPicker by remember { mutableStateOf(false) }
+
     val isConnected = when (transportMode) {
         TransportMode.BLUETOOTH -> btState is HidConnectionState.Connected
         TransportMode.WIFI_HOTSPOT -> universalState is UniversalRemoteState.Connected
+        TransportMode.IR_BLASTER -> irAvailable
     }
 
     KodakRemoteTheme {
@@ -122,25 +128,35 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                 modifier = Modifier.size(28.dp)
                             )
                             Spacer(Modifier.width(10.dp))
-                            StatusPill(transportMode, btState, universalState, connectedTv)
+                            StatusPill(transportMode, btState, universalState, connectedTv, irAvailable, selectedIrBrand)
                         }
                         IconButton(onClick = {
-                            when {
-                                isConnected -> showDisconnectDialog = true
-                                else -> {
-                                    if (transportMode == TransportMode.BLUETOOTH) {
+                            when (transportMode) {
+                                TransportMode.IR_BLASTER -> showIrBrandPicker = true
+                                TransportMode.BLUETOOTH -> {
+                                    if (isConnected) showDisconnectDialog = true
+                                    else {
                                         viewModel.refreshPairedDevices()
-                                    } else {
-                                        viewModel.scanAllTvs()
+                                        showDevicePicker = true
                                     }
-                                    showDevicePicker = true
+                                }
+                                TransportMode.WIFI_HOTSPOT -> {
+                                    if (isConnected) showDisconnectDialog = true
+                                    else {
+                                        viewModel.scanAllTvs()
+                                        showDevicePicker = true
+                                    }
                                 }
                             }
                         }) {
                             Icon(
-                                imageVector = if (transportMode == TransportMode.BLUETOOTH) Icons.Filled.Bluetooth else Icons.Filled.Tv,
+                                imageVector = when (transportMode) {
+                                    TransportMode.IR_BLASTER -> Icons.Filled.SettingsRemote
+                                    TransportMode.BLUETOOTH -> Icons.Filled.Bluetooth
+                                    TransportMode.WIFI_HOTSPOT -> Icons.Filled.Tv
+                                },
                                 contentDescription = "Connection options",
-                                tint = if (isConnected) Accent else OnSurface
+                                tint = if (isConnected || transportMode == TransportMode.IR_BLASTER) Accent else OnSurface
                             )
                         }
                     }
@@ -166,7 +182,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Wi-Fi / Hotspot",
+                                "Wi-Fi",
                                 color = if (transportMode == TransportMode.WIFI_HOTSPOT) Accent else OnSurfaceMuted,
                                 style = MaterialTheme.typography.labelMedium
                             )
@@ -181,8 +197,23 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Bluetooth HID",
+                                "Bluetooth",
                                 color = if (transportMode == TransportMode.BLUETOOTH) Accent else OnSurfaceMuted,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(if (transportMode == TransportMode.IR_BLASTER) AccentMuted else Surface)
+                                .clickable { viewModel.setTransportMode(TransportMode.IR_BLASTER) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "IR Blaster",
+                                color = if (transportMode == TransportMode.IR_BLASTER) Accent else OnSurfaceMuted,
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
@@ -193,6 +224,14 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                         Text(
                             "Connect your TV to this phone's hotspot or same Wi-Fi, then Scan.",
                             color = OnSurfaceMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    } else if (transportMode == TransportMode.IR_BLASTER) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (irAvailable) "Point phone IR blaster at TV. Tap brand icon above to change brand." else "No hardware IR emitter found on this device.",
+                            color = if (irAvailable) OnSurfaceMuted else Danger,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
@@ -681,6 +720,57 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                 )
             }
 
+            if (showIrBrandPicker) {
+                ModalBottomSheet(
+                    onDismissRequest = { showIrBrandPicker = false },
+                    containerColor = Surface,
+                    shape = RoundedCornerStorageHelper.topRoundedCornerShape(28.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp)
+                            .navigationBarsPadding()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Select IR TV Brand", style = MaterialTheme.typography.titleLarge, color = OnSurface)
+                            IconButton(onClick = { showIrBrandPicker = false }) {
+                                Icon(Icons.Filled.Close, "Close", tint = OnSurfaceMuted)
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(IrBrand.values()) { brand ->
+                                Surface(
+                                    color = if (selectedIrBrand == brand) AccentMuted else SurfaceHigh,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        viewModel.setIrBrand(brand)
+                                        showIrBrandPicker = false
+                                    }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(brand.displayName, color = if (selectedIrBrand == brand) Accent else OnSurface, style = MaterialTheme.typography.titleMedium)
+                                        if (selectedIrBrand == brand) {
+                                            Icon(Icons.Filled.Check, null, tint = Accent)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(24.dp))
+                    }
+                }
+            }
+
             if (showKeyboard) {
                 KeyboardSheet(
                     onDismiss = { showKeyboard = false },
@@ -689,6 +779,57 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                     onEnter = { viewModel.sendEnter() },
                     onBack = { viewModel.sendBack() }
                 )
+            }
+
+            if (showIrBrandPicker) {
+                ModalBottomSheet(
+                    onDismissRequest = { showIrBrandPicker = false },
+                    containerColor = Surface,
+                    shape = RoundedCornerStorageHelper.topRoundedCornerShape(28.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp)
+                            .navigationBarsPadding()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Select IR TV Brand", style = MaterialTheme.typography.titleLarge, color = OnSurface)
+                            IconButton(onClick = { showIrBrandPicker = false }) {
+                                Icon(Icons.Filled.Close, "Close", tint = OnSurfaceMuted)
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(IrBrand.values()) { brand ->
+                                Surface(
+                                    color = if (selectedIrBrand == brand) AccentMuted else SurfaceHigh,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        viewModel.setIrBrand(brand)
+                                        showIrBrandPicker = false
+                                    }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(brand.displayName, color = if (selectedIrBrand == brand) Accent else OnSurface, style = MaterialTheme.typography.titleMedium)
+                                        if (selectedIrBrand == brand) {
+                                            Icon(Icons.Filled.Check, null, tint = Accent)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(24.dp))
+                    }
+                }
             }
 
             if (showDisconnectDialog) {
@@ -883,14 +1024,16 @@ fun BluetoothDeviceRow(device: BluetoothDevice, actionLabel: String, onClick: ()
 }
 
 @Composable
-fun StatusPill(mode: TransportMode, btState: HidConnectionState, universalState: UniversalRemoteState, connectedTv: DiscoveredTv?) {
+fun StatusPill(mode: TransportMode, btState: HidConnectionState, universalState: UniversalRemoteState, connectedTv: DiscoveredTv?, irAvailable: Boolean, irBrand: IrBrand) {
     val isConnected = when (mode) {
         TransportMode.BLUETOOTH -> btState is HidConnectionState.Connected
         TransportMode.WIFI_HOTSPOT -> universalState is UniversalRemoteState.Connected
+        TransportMode.IR_BLASTER -> irAvailable
     }
     val isConnecting = when (mode) {
         TransportMode.BLUETOOTH -> btState is HidConnectionState.Connecting
         TransportMode.WIFI_HOTSPOT -> universalState is UniversalRemoteState.Scanning || universalState is UniversalRemoteState.Connecting || universalState is UniversalRemoteState.WaitingForTvApproval
+        TransportMode.IR_BLASTER -> false
     }
 
     val bgColor = if (isConnected) AccentMuted else Surface
@@ -911,6 +1054,7 @@ fun StatusPill(mode: TransportMode, btState: HidConnectionState, universalState:
             is UniversalRemoteState.Error -> "Error"
             else -> "Wi-Fi Disconnected"
         }
+        TransportMode.IR_BLASTER -> if (irAvailable) "IR Ready • ${irBrand.displayName}" else "No IR Emitter"
     }
 
     Row(
