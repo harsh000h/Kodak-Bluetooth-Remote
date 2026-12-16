@@ -771,67 +771,6 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                 }
             }
 
-            if (showKeyboard) {
-                KeyboardSheet(
-                    onDismiss = { showKeyboard = false },
-                    onChar = { viewModel.sendTextChar(it) },
-                    onBackspace = { viewModel.sendBackspace() },
-                    onEnter = { viewModel.sendEnter() },
-                    onBack = { viewModel.sendBack() }
-                )
-            }
-
-            if (showIrBrandPicker) {
-                ModalBottomSheet(
-                    onDismissRequest = { showIrBrandPicker = false },
-                    containerColor = Surface,
-                    shape = RoundedCornerStorageHelper.topRoundedCornerShape(28.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp)
-                            .navigationBarsPadding()
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Select IR TV Brand", style = MaterialTheme.typography.titleLarge, color = OnSurface)
-                            IconButton(onClick = { showIrBrandPicker = false }) {
-                                Icon(Icons.Filled.Close, "Close", tint = OnSurfaceMuted)
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(IrBrand.values()) { brand ->
-                                Surface(
-                                    color = if (selectedIrBrand == brand) AccentMuted else SurfaceHigh,
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier.fillMaxWidth().clickable {
-                                        viewModel.setIrBrand(brand)
-                                        showIrBrandPicker = false
-                                    }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(brand.displayName, color = if (selectedIrBrand == brand) Accent else OnSurface, style = MaterialTheme.typography.titleMedium)
-                                        if (selectedIrBrand == brand) {
-                                            Icon(Icons.Filled.Check, null, tint = Accent)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(24.dp))
-                    }
-                }
-            }
-
             if (showDisconnectDialog) {
                 AlertDialog(
                     onDismissRequest = { showDisconnectDialog = false },
