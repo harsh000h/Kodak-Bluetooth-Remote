@@ -148,7 +148,11 @@ class HidRemoteManager(private val context: Context) {
         _discoveredDevices.value = emptyList()
         val filter = IntentFilter(BluetoothDevice.ACTION_FOUND)
         try {
-            context.registerReceiver(receiver, filter)
+            if (Build.VERSION.SDK_INT >= 33) {
+                ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            } else {
+                context.registerReceiver(receiver, filter)
+            }
         } catch (e: Exception) {}
         adapter.startDiscovery()
     }

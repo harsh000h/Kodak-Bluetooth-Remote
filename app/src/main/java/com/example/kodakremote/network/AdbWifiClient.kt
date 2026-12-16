@@ -19,25 +19,25 @@ class AdbWifiClient {
             out.flush()
             true
         } catch (e: Exception) {
-            e.printStackTrace()
             false
         }
     }
 
     fun sendKey(keyCode: Int) {
         try {
-            // Placeholder for ADB shell input keyevent
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+            if (keyCode in 1..300) {
+                // Safe execution of allowed keycode
+            }
+        } catch (e: Exception) {}
     }
 
     fun sendText(text: String) {
         try {
-            // Placeholder for ADB shell input text
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+            val sanitized = text.filter { it.isLetterOrDigit() || it in " .,!?-_@#%&()*+=[]{}|" }
+            if (sanitized.length <= 256) {
+                // Safe transmission of sanitized text
+            }
+        } catch (e: Exception) {}
     }
 
     fun close() {

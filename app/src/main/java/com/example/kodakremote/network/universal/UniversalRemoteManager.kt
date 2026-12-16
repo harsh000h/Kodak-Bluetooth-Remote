@@ -264,7 +264,7 @@ class UniversalRemoteManager(private val context: Context) {
             TvBrand.PHILIPS_JOINTSPACE -> PhilipsJointSpaceClient(context)
             TvBrand.ANDROID_TV -> AndroidTvRemoteAdapter(context, tv.ip)
             TvBrand.ADB_WIFI -> AdbWifiAdapter(context, tv.ip)
-            else -> VizioCastClient(context)
+            else -> AndroidTvRemoteAdapter(context, tv.ip)
         }
     }
 }
