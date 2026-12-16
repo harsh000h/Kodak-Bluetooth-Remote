@@ -65,7 +65,10 @@ class SamsungTizenClient(private val context: Context) : TvClient {
             }
 
             webSocket = client.newWebSocket(request, listener)
-            kotlinx.coroutines.delay(1000)
+            val startTime = System.currentTimeMillis()
+            while (!isConnected && System.currentTimeMillis() - startTime < 2000) {
+                kotlinx.coroutines.delay(100)
+            }
             isConnected
         } catch (e: Exception) {
             e.printStackTrace()

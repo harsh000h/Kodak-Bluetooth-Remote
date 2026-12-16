@@ -74,15 +74,23 @@ class LgWebOsClient(private val context: Context) : TvClient {
             }
 
             mainSocket = client.newWebSocket(request, listener)
-            kotlinx.coroutines.delay(1000)
-
-            val reqPtr = JSONObject().apply {
-                put("id", "pointer_1")
-                put("type", "request")
-                put("uri", "ssap://com.webos.service.networkinput/getPointerInputSocket")
+            val startTime = System.currentTimeMillis()
+            while (!isConnected && System.currentTimeMillis() - startTime < 2000) {
+                kotlinx.coroutines.delay(100)
             }
-            mainSocket?.send(reqPtr.toString())
-            kotlinx.coroutines.delay(1000)
+
+            if (isConnected) {
+                val reqPtr = JSONObject().apply {
+                    put("id", "pointer_1")
+                    put("type", "request")
+                    put("uri", "ssap://com.webos.service.networkinput/getPointerInputSocket")
+                }
+                mainSocket?.send(reqPtr.toString())
+                val ptrStartTime = System.currentTimeMillis()
+                while (!isConnected && System.currentTimeMillis() - ptrStartTime < 1500) {
+                    kotlinx.coroutines.delay(100)
+                }
+            }
             isConnected
         } catch (e: Exception) {
             e.printStackTrace()

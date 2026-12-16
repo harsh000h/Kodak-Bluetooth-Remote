@@ -66,7 +66,8 @@ class AndroidTvRemoteClient(private val host: String) {
         try {
             val sslContext = createTrustAllContext()
             val socket = sslContext.socketFactory.createSocket() as SSLSocket
-            socket.connect(InetSocketAddress(host, 6467), 3000)
+            socket.soTimeout = 2000
+            socket.connect(InetSocketAddress(host, 6467), 2000)
             socket.startHandshake()
 
             val out = socket.outputStream
@@ -108,7 +109,8 @@ class AndroidTvRemoteClient(private val host: String) {
         try {
             val sslContext = createTrustAllContext()
             val socket = sslContext.socketFactory.createSocket() as SSLSocket
-            socket.connect(InetSocketAddress(host, 6467), 3000)
+            socket.soTimeout = 2000
+            socket.connect(InetSocketAddress(host, 6467), 2000)
             socket.startHandshake()
 
             val out = socket.outputStream
@@ -143,7 +145,8 @@ class AndroidTvRemoteClient(private val host: String) {
         try {
             val sslContext = createTrustAllContext()
             val socket = sslContext.socketFactory.createSocket() as SSLSocket
-            socket.connect(InetSocketAddress(host, 6466), 3000)
+            socket.soTimeout = 2000
+            socket.connect(InetSocketAddress(host, 6466), 2000)
             socket.startHandshake()
             controlSocket = socket
 
