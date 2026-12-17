@@ -207,6 +207,27 @@ class UniversalTvScanner(private val context: Context) {
             return DiscoveredTv(ip, 1925, TvBrand.PHILIPS_JOINTSPACE, "Philips JointSpace", "Philips TV ($ip)", false)
         }
 
+        // Check Sony Bravia (50001 or 80)
+        if (checkPort(ip, 50001) || checkPort(ip, 80)) {
+            try {
+                val req = Request.Builder().url("http://$ip/sony/systemInfo").build()
+                val resp = client.newCall(req).execute()
+                if (resp.isSuccessful) {
+                    return DiscoveredTv(ip, 80, TvBrand.SONY_BRAVIA, "Sony Bravia", "Sony TV ($ip)", false)
+                }
+            } catch (e: Exception) {}
+        }
+
+        // Check Panasonic Viera (55000)
+        if (checkPort(ip, 55000)) {
+            return DiscoveredTv(ip, 55000, TvBrand.PANASONIC_VIERA, "Panasonic Viera", "Panasonic TV ($ip)", false)
+        }
+
+        // Check Hisense Vidaa (8888)
+        if (checkPort(ip, 8888)) {
+            return DiscoveredTv(ip, 8888, TvBrand.HISENSE_VIDAA, "Hisense Vidaa", "Hisense TV ($ip)", false)
+        }
+
         // Check ADB Wi-Fi (5555)
         if (checkPort(ip, 5555)) {
             return DiscoveredTv(ip, 5555, TvBrand.ADB_WIFI, "ADB over Wi-Fi", "ADB TV ($ip)", false)

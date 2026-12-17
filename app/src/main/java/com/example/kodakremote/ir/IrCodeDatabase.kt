@@ -83,6 +83,61 @@ object IrCodeDatabase {
             TvCommand.HOME to 0x0CL,
             TvCommand.MENU to 0x0FL,
             TvCommand.PLAY_PAUSE to 0x38L
+        ),
+        IrBrand.TCL to mapOf(
+            TvCommand.POWER to 0x00FF00FFL,
+            TvCommand.VOLUME_UP to 0x00FF40BFL,
+            TvCommand.VOLUME_DOWN to 0x00FFC03FL,
+            TvCommand.MUTE to 0x00FF20DFL,
+            TvCommand.UP to 0x00FF1AE5L,
+            TvCommand.DOWN to 0x00FF9A65L,
+            TvCommand.OK to 0x00FFE01FL,
+            TvCommand.BACK to 0x00FFBA45L
+        ),
+        IrBrand.HISENSE to mapOf(
+            TvCommand.POWER to 0x4FB340BFL,
+            TvCommand.VOLUME_UP to 0x4FB39867L,
+            TvCommand.VOLUME_DOWN to 0x4FB318E7L,
+            TvCommand.MUTE to 0x4FB358A7L,
+            TvCommand.UP to 0x4FB320DFL,
+            TvCommand.DOWN to 0x4FB3A05FL,
+            TvCommand.OK to 0x4FB3609FL,
+            TvCommand.BACK to 0x4FB3D02FL
+        ),
+        IrBrand.PANASONIC to mapOf(
+            TvCommand.POWER to 0x40040101L,
+            TvCommand.VOLUME_UP to 0x4004807FL,
+            TvCommand.VOLUME_DOWN to 0x400440BFL,
+            TvCommand.MUTE to 0x4004C03FL,
+            TvCommand.OK to 0x400430CFL
+        ),
+        IrBrand.VIZIO to mapOf(
+            TvCommand.POWER to 0x20EE8877L,
+            TvCommand.VOLUME_UP to 0x20EE40BFL,
+            TvCommand.VOLUME_DOWN to 0x20EEC03FL,
+            TvCommand.MUTE to 0x20EE9867L,
+            TvCommand.OK to 0x20EE22DDL
+        ),
+        IrBrand.TOSHIBA to mapOf(
+            TvCommand.POWER to 0x02FD40BFL,
+            TvCommand.VOLUME_UP to 0x02FD807FL,
+            TvCommand.VOLUME_DOWN to 0x02FD48B7L,
+            TvCommand.MUTE to 0x02FDC03FL,
+            TvCommand.OK to 0x02FD1EE1L
+        ),
+        IrBrand.SHARP to mapOf(
+            TvCommand.POWER to 0xAAAA50AFL,
+            TvCommand.VOLUME_UP to 0xAAAA807FL,
+            TvCommand.VOLUME_DOWN to 0xAAAA40BFL,
+            TvCommand.MUTE to 0xAAAA609FL,
+            TvCommand.OK to 0xAAAA22DDL
+        ),
+        IrBrand.XIAOMI to mapOf(
+            TvCommand.POWER to 0x815A50AFL,
+            TvCommand.VOLUME_UP to 0x815A40BFL,
+            TvCommand.VOLUME_DOWN to 0x815AC03FL,
+            TvCommand.MUTE to 0x815A906FL,
+            TvCommand.OK to 0x815A22DDL
         )
     )
 
@@ -112,7 +167,7 @@ object IrCodeDatabase {
         TvCommand.KEY_9 to 0x00FF7887L
     )
 
-    fun getCode(brand: IrBrand, cmd: TvCommand): Long? {
+    fun getCode(brand: IrBrand, cmd: TvCommand, variant: Int = 0): Long? {
         val brandMap = codes[brand]
         return brandMap?.get(cmd) ?: genericNecCodes[cmd]
     }
