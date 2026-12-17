@@ -50,7 +50,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -77,6 +80,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
     var showApprovalDialog by remember { mutableStateOf(false) }
     var approvalText by remember { mutableStateOf("") }
     var showWizardDialog by remember { mutableStateOf(false) }
+    var isTrackpadMode by remember { mutableStateOf(false) }
 
     LaunchedEffect(universalState) {
         when (val st = universalState) {
@@ -305,6 +309,11 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                     }
                 }
 
+                // App Shortcuts Row
+                AppShortcutsRow(enabled = isConnected) { appName ->
+                    viewModel.sendKey(HidKey.HOME)
+                }
+
                 // Quick Actions
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -315,14 +324,62 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                     RemoteIconButton(icon = Icons.Filled.VolumeOff, contentDescription = "Mute", enabled = isConnected) { viewModel.sendKey(HidKey.MUTE) }
                 }
 
-                // Center D-Pad
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
+                // Center D-Pad / Trackpad Toggle & Overlay
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    TactileDPad(enabled = isConnected, onDirection = { viewModel.sendKey(it) }, onOk = { viewModel.sendKey(HidKey.ENTER) })
+                    Row(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Surface),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (!isTrackpadMode) AccentMuted else Surface)
+                                .clickable { isTrackpadMode = false }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("D-Pad", color = if (!isTrackpadMode) Accent else OnSurfaceMuted, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (isTrackpadMode) AccentMuted else Surface)
+                                .clickable { isTrackpadMode = true }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Trackpad", color = if (isTrackpadMode) Accent else OnSurfaceMuted, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isTrackpadMode) {
+                            TrackpadOverlay(
+                                enabled = isConnected,
+                                onDirection = { viewModel.sendKey(it) },
+                                onOk = { viewModel.sendKey(HidKey.ENTER) },
+                                onBack = { viewModel.sendBack() },
+                                onHome = { viewModel.sendKey(HidKey.HOME) }
+                            )
+                        } else {
+                            TactileDPad(enabled = isConnected, onDirection = { viewModel.sendKey(it) }, onOk = { viewModel.sendKey(HidKey.ENTER) })
+                        }
+                    }
                 }
 
                 // Nav Row
@@ -1340,5 +1397,96 @@ fun HoldableVolumeButton(modifier: Modifier, desc: String, enabled: Boolean, onD
             Text("−", color = OnSurface, style = MaterialTheme.typography.titleLarge,
                  modifier = Modifier.semantics { contentDescription = "Volume down" })
         }
+    }
+}
+
+@Composable
+fun TrackpadOverlay(enabled: Boolean, onDirection: (HidKey) -> Unit, onOk: () -> Unit, onBack: () -> Unit, onHome: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Box(
+        modifier = Modifier
+            .size(240.dp)
+            .alpha(if (enabled) 1f else 0.35f)
+            .clip(RoundedCornerShape(32.dp))
+            .background(Surface)
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(
+                    onTap = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onOk()
+                    },
+                    onDoubleTap = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onHome()
+                    },
+                    onLongPress = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onBack()
+                    }
+                )
+            }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                var accumulatedX = 0f
+                var accumulatedY = 0f
+                val threshold = 50f
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    accumulatedX = 0f
+                    accumulatedY = 0f
+                    do {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        val delta = change.position - change.previousPosition
+                        accumulatedX += delta.x
+                        accumulatedY += delta.y
+                        if (kotlin.math.abs(accumulatedX) > threshold) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (accumulatedX > 0) onDirection(HidKey.RIGHT) else onDirection(HidKey.LEFT)
+                            accumulatedX = 0f
+                            change.consume()
+                        } else if (kotlin.math.abs(accumulatedY) > threshold) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (accumulatedY > 0) onDirection(HidKey.DOWN) else onDirection(HidKey.UP)
+                            accumulatedY = 0f
+                            change.consume()
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Filled.TouchApp, "Trackpad", tint = Accent, modifier = Modifier.size(40.dp))
+            Spacer(Modifier.height(8.dp))
+            Text("Swipe: D-Pad\nTap: OK • 2x Tap: Home\nLong Press: Back", color = OnSurfaceMuted, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+fun AppShortcutsRow(enabled: Boolean, onAppShortcut: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AppShortcutButton("YouTube", enabled) { onAppShortcut("YouTube") }
+        AppShortcutButton("Netflix", enabled) { onAppShortcut("Netflix") }
+        AppShortcutButton("Prime Video", enabled) { onAppShortcut("Prime Video") }
+        AppShortcutButton("Play Store", enabled) { onAppShortcut("Play Store") }
+        AppShortcutButton("Settings", enabled) { onAppShortcut("Settings") }
+    }
+}
+
+@Composable
+fun AppShortcutButton(name: String, enabled: Boolean, onClick: () -> Unit) {
+    Surface(
+        color = SurfaceHigh,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.alpha(if (enabled) 1f else 0.35f).clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Text(name, color = Accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
     }
 }
