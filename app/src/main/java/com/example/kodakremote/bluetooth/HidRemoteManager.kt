@@ -173,6 +173,7 @@ class HidRemoteManager(private val context: Context) {
         } catch (e: Exception) {}
     }
 
+    @SuppressLint("MissingPermission")
     fun stop() {
         connectJob?.cancel()
         stopDiscovery()
@@ -230,18 +231,21 @@ class HidRemoteManager(private val context: Context) {
         _state.value = HidConnectionState.Disconnected
     }
 
+    @SuppressLint("MissingPermission")
     fun sendKeyboard(modifier: Int, keycode: Int): Boolean {
         val host = connectedHost ?: return false
         val report = byteArrayOf(modifier.toByte(), 0, keycode.toByte(), 0, 0, 0, 0, 0)
         return hidDevice?.sendReport(host, HidDescriptor.REPORT_ID_KEYBOARD.toInt(), report) ?: false
     }
 
+    @SuppressLint("MissingPermission")
     fun sendConsumer(usage: Int): Boolean {
         val host = connectedHost ?: return false
         val report = byteArrayOf((usage and 0xFF).toByte(), ((usage shr 8) and 0xFF).toByte())
         return hidDevice?.sendReport(host, HidDescriptor.REPORT_ID_CONSUMER.toInt(), report) ?: false
     }
 
+    @SuppressLint("MissingPermission")
     fun sendKeyUp(reportId: Byte): Boolean {
         val host = connectedHost ?: return false
         val report = if (reportId == HidDescriptor.REPORT_ID_KEYBOARD) byteArrayOf(0, 0, 0, 0, 0, 0, 0, 0) else byteArrayOf(0, 0)
