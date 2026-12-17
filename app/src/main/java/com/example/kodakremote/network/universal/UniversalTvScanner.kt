@@ -156,9 +156,18 @@ class UniversalTvScanner(private val context: Context) {
     }
 
     private fun probeIp(ip: String): DiscoveredTv? {
-        // Check Android TV (6467 / 6466)
-        if (checkPort(ip, 6467)) {
-            return DiscoveredTv(ip, 6467, TvBrand.ANDROID_TV, "Android TV Remote", "Android TV ($ip)", true)
+        // Check Android TV (6467 / 6466 / 5555 / 8009)
+        if (checkPort(ip, 6467) || checkPort(ip, 6466)) {
+            val port = if (checkPort(ip, 6467)) 6467 else 6466
+            return DiscoveredTv(ip, port, TvBrand.ANDROID_TV, "Android TV Remote", "Android TV ($ip)", true)
+        }
+
+        if (checkPort(ip, 5555)) {
+            return DiscoveredTv(ip, 5555, TvBrand.ADB_WIFI, "ADB over Wi-Fi", "ADB TV ($ip)", false)
+        }
+
+        if (checkPort(ip, 8009) || checkPort(ip, 8008)) {
+            return DiscoveredTv(ip, 8009, TvBrand.ANDROID_TV, "Chromecast / Android TV", "Android TV ($ip)", false)
         }
 
         // Check Samsung Tizen (8001)
