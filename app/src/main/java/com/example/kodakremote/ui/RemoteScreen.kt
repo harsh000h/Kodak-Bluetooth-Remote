@@ -76,6 +76,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
     var pinPromptText by remember { mutableStateOf("") }
     var showApprovalDialog by remember { mutableStateOf(false) }
     var approvalText by remember { mutableStateOf("") }
+    var showWizardDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(universalState) {
         when (val st = universalState) {
@@ -87,7 +88,16 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                 approvalText = "Accept the connection prompt on your TV screen to allow the remote."
                 showApprovalDialog = true
             }
+            is UniversalRemoteState.Error -> {
+                showWizardDialog = true
+            }
             else -> {}
+        }
+    }
+
+    LaunchedEffect(btState) {
+        if (btState is HidConnectionState.Error) {
+            showWizardDialog = true
         }
     }
 
@@ -129,36 +139,43 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                 modifier = Modifier.size(28.dp)
                             )
                             Spacer(Modifier.width(10.dp))
-                            StatusPill(transportMode, btState, universalState, connectedTv, irAvailable, selectedIrBrand)
-                        }
-                        IconButton(onClick = {
-                            when (transportMode) {
-                                TransportMode.IR_BLASTER -> showIrBrandPicker = true
-                                TransportMode.BLUETOOTH -> {
-                                    if (isConnected) showDisconnectDialog = true
-                                    else {
-                                        viewModel.refreshPairedDevices()
-                                        showDevicePicker = true
-                                    }
-                                }
-                                TransportMode.WIFI_HOTSPOT -> {
-                                    if (isConnected) showDisconnectDialog = true
-                                    else {
-                                        viewModel.scanAllTvs()
-                                        showDevicePicker = true
-                                    }
-                                }
+                            Box(modifier = Modifier.clickable { showWizardDialog = true }) {
+                                StatusPill(transportMode, btState, universalState, connectedTv, irAvailable, selectedIrBrand)
                             }
-                        }) {
-                            Icon(
-                                imageVector = when (transportMode) {
-                                    TransportMode.IR_BLASTER -> Icons.Filled.SettingsRemote
-                                    TransportMode.BLUETOOTH -> Icons.Filled.Bluetooth
-                                    TransportMode.WIFI_HOTSPOT -> Icons.Filled.Tv
-                                },
-                                contentDescription = "Connection options",
-                                tint = if (isConnected || transportMode == TransportMode.IR_BLASTER) Accent else OnSurface
-                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { showWizardDialog = true }) {
+                                Icon(Icons.AutoMirrored.Filled.Help, contentDescription = "Setup Wizard", tint = OnSurfaceMuted)
+                            }
+                            IconButton(onClick = {
+                                when (transportMode) {
+                                    TransportMode.IR_BLASTER -> showIrBrandPicker = true
+                                    TransportMode.BLUETOOTH -> {
+                                        if (isConnected) showDisconnectDialog = true
+                                        else {
+                                            viewModel.refreshPairedDevices()
+                                            showDevicePicker = true
+                                        }
+                                    }
+                                    TransportMode.WIFI_HOTSPOT -> {
+                                        if (isConnected) showDisconnectDialog = true
+                                        else {
+                                            viewModel.scanAllTvs()
+                                            showDevicePicker = true
+                                        }
+                                    }
+                                }
+                            }) {
+                                Icon(
+                                    imageVector = when (transportMode) {
+                                        TransportMode.IR_BLASTER -> Icons.Filled.SettingsRemote
+                                        TransportMode.BLUETOOTH -> Icons.Filled.Bluetooth
+                                        TransportMode.WIFI_HOTSPOT -> Icons.Filled.Tv
+                                    },
+                                    contentDescription = "Connection options",
+                                    tint = if (isConnected || transportMode == TransportMode.IR_BLASTER) Accent else OnSurface
+                                )
+                            }
                         }
                     }
 
@@ -236,6 +253,37 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
+                    }
+                }
+
+                // Error Banner if in error state
+                val errorMsg = when {
+                    transportMode == TransportMode.WIFI_HOTSPOT && universalState is UniversalRemoteState.Error -> (universalState as UniversalRemoteState.Error).msg
+                    transportMode == TransportMode.BLUETOOTH && btState is HidConnectionState.Error -> (btState as HidConnectionState.Error).msg
+                    else -> null
+                }
+                if (errorMsg != null) {
+                    Surface(
+                        color = Danger.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.Warning, null, tint = Danger, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = errorMsg,
+                                color = Danger,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { showWizardDialog = true }) {
+                                Text("Help", color = Accent, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                     }
                 }
 
@@ -592,7 +640,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                     }
                                 }
                                 is UniversalRemoteState.Error -> {
-                                    val errorMsg = (universalState as UniversalRemoteState.Error).msg
+                                    val errorMsgText = (universalState as UniversalRemoteState.Error).msg
                                     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     Surface(
                                         color = Danger.copy(alpha = 0.15f),
@@ -602,7 +650,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                         Column(modifier = Modifier.padding(16.dp)) {
                                             Text("Scan / Connection Error:", color = Danger, style = MaterialTheme.typography.titleSmall)
                                             Spacer(Modifier.height(4.dp))
-                                            Text(errorMsg, color = Danger, style = MaterialTheme.typography.bodyMedium)
+                                            Text(errorMsgText, color = Danger, style = MaterialTheme.typography.bodyMedium)
                                             Spacer(Modifier.height(12.dp))
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -610,7 +658,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                                             ) {
                                                 OutlinedButton(
                                                     onClick = {
-                                                        clipboardManager?.setPrimaryClip(ClipData.newPlainText("Error", errorMsg))
+                                                        clipboardManager?.setPrimaryClip(ClipData.newPlainText("Error", errorMsgText))
                                                     },
                                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger)
                                                 ) {
@@ -772,6 +820,20 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                 }
             }
 
+            if (showWizardDialog) {
+                SetupWizardSheet(initialMode = transportMode, onDismiss = { showWizardDialog = false })
+            }
+
+            if (showKeyboard) {
+                KeyboardSheet(
+                    onDismiss = { showKeyboard = false },
+                    onChar = { viewModel.sendTextChar(it) },
+                    onBackspace = { viewModel.sendBackspace() },
+                    onEnter = { viewModel.sendEnter() },
+                    onBack = { viewModel.sendBack() }
+                )
+            }
+
             if (showDisconnectDialog) {
                 AlertDialog(
                     onDismissRequest = { showDisconnectDialog = false },
@@ -792,6 +854,134 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                     },
                     containerColor = Surface
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SetupWizardSheet(initialMode: TransportMode, onDismiss: () -> Unit) {
+    var selectedTab by remember { mutableStateOf(initialMode) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Surface,
+        shape = RoundedCornerStorageHelper.topRoundedCornerShape(28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp)
+                .navigationBarsPadding()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Setup & Troubleshooting Wizard", style = MaterialTheme.typography.titleLarge, color = OnSurface)
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Filled.Close, "Close", tint = OnSurfaceMuted)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(SurfaceHigh),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (selectedTab == TransportMode.WIFI_HOTSPOT) AccentMuted else SurfaceHigh)
+                        .clickable { selectedTab = TransportMode.WIFI_HOTSPOT },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Wi-Fi", color = if (selectedTab == TransportMode.WIFI_HOTSPOT) Accent else OnSurfaceMuted, style = MaterialTheme.typography.labelSmall)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (selectedTab == TransportMode.BLUETOOTH) AccentMuted else SurfaceHigh)
+                        .clickable { selectedTab = TransportMode.BLUETOOTH },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Bluetooth", color = if (selectedTab == TransportMode.BLUETOOTH) Accent else OnSurfaceMuted, style = MaterialTheme.typography.labelSmall)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (selectedTab == TransportMode.IR_BLASTER) AccentMuted else SurfaceHigh)
+                        .clickable { selectedTab = TransportMode.IR_BLASTER },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("IR Blaster", color = if (selectedTab == TransportMode.IR_BLASTER) Accent else OnSurfaceMuted, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 350.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (selectedTab) {
+                    TransportMode.WIFI_HOTSPOT -> {
+                        item { WizardStep(1, "Hotspot & Wi-Fi Connection", "Turn on your phone's Wi-Fi Hotspot (2.4 GHz recommended) and connect your Smart TV to this hotspot.") }
+                        item { WizardStep(2, "AP / Client Isolation", "Ensure AP Isolation or Client Isolation is disabled on your router or hotspot settings so devices can talk to each other.") }
+                        item { WizardStep(3, "Find TV IP Address", "On your TV, go to Settings → Network & Internet → Wi-Fi, select your network, and note the TV IP address (e.g. 192.168.43.x).") }
+                        item { WizardStep(4, "Android TV Remote Service", "Ensure the TV accepts remote connections. If port 6467 is refused, restart the TV or enable ADB Network Debugging on port 5555.") }
+                    }
+                    TransportMode.BLUETOOTH -> {
+                        item { WizardStep(1, "TV Pairing Mode", "Put your TV in Bluetooth pairing mode via TV Settings → Remotes & Accessories → Add accessory.") }
+                        item { WizardStep(2, "Audio Devices Warning", "TWS earbuds, Airdopes, and Bluetooth speakers are audio devices, not TVs, and cannot accept HID keyboard commands. Use Wi-Fi or IR mode for them.") }
+                        item { WizardStep(3, "Connection Timeout", "If pairing hangs on 'Connecting...', ensure the TV is already paired in system Bluetooth settings before tapping Connect.") }
+                    }
+                    TransportMode.IR_BLASTER -> {
+                        item { WizardStep(1, "Hardware IR Emitter", "Your phone must have a built-in infrared (IR) blaster on the top edge. Phones without an IR emitter cannot use IR mode.") }
+                        item { WizardStep(2, "Select Brand", "Tap the settings icon next to the brand name to choose your TV brand (Kodak, Samsung, LG, Sony, etc.).") }
+                        item { WizardStep(3, "Test Power", "Point the top edge of your phone directly at the TV IR receiver and test Power or channel buttons.") }
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+fun WizardStep(number: Int, title: String, desc: String) {
+    Surface(
+        color = SurfaceHigh,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+            Surface(
+                color = AccentMuted,
+                shape = CircleShape,
+                modifier = Modifier.size(24.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("$number", color = Accent, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = OnSurface, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(2.dp))
+                Text(desc, color = OnSurfaceMuted, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -946,19 +1136,28 @@ fun TvDeviceRow(tv: DiscoveredTv, onClick: () -> Unit) {
 @SuppressLint("MissingPermission")
 @Composable
 fun BluetoothDeviceRow(device: BluetoothDevice, actionLabel: String, onClick: () -> Unit) {
+    val isAudio = device.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO
     Surface(
-        color = SurfaceHigh,
+        color = if (isAudio) SurfaceHigh.copy(alpha = 0.5f) else SurfaceHigh,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable(onClick = onClick)
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Bluetooth, null, tint = OnSurface)
+            Icon(
+                imageVector = if (isAudio) Icons.Filled.Headphones else Icons.Filled.Bluetooth,
+                null,
+                tint = if (isAudio) OnSurfaceMuted else OnSurface
+            )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(device.name ?: "Unknown Device", color = OnSurface, style = MaterialTheme.typography.titleMedium)
-                Text(device.address, color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                Text(device.name ?: "Unknown Device", color = if (isAudio) OnSurfaceMuted else OnSurface, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (isAudio) "Audio device (cannot connect HID)" else device.address,
+                    color = if (isAudio) Danger else OnSurfaceMuted,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
-            Text(actionLabel, color = Accent, style = MaterialTheme.typography.titleMedium)
+            Text(if (isAudio) "Audio" else actionLabel, color = if (isAudio) Danger else Accent, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -983,6 +1182,7 @@ fun StatusPill(mode: TransportMode, btState: HidConnectionState, universalState:
             is HidConnectionState.Connected -> "BT Connected"
             is HidConnectionState.Connecting -> "Connecting…"
             is HidConnectionState.MissingPermissions -> "No BT Permission"
+            is HidConnectionState.Error -> "BT Error: ${(btState as HidConnectionState.Error).msg.take(24)}…"
             else -> "BT Disconnected"
         }
         TransportMode.WIFI_HOTSPOT -> when (universalState) {
@@ -991,7 +1191,7 @@ fun StatusPill(mode: TransportMode, btState: HidConnectionState, universalState:
             is UniversalRemoteState.Connecting -> "Connecting to TV…"
             is UniversalRemoteState.WaitingForTvApproval -> "Waiting on TV…"
             is UniversalRemoteState.PinRequired -> "PIN needed"
-            is UniversalRemoteState.Error -> "Error"
+            is UniversalRemoteState.Error -> "Error: ${(universalState as UniversalRemoteState.Error).msg.take(24)}…"
             else -> "Wi-Fi Disconnected"
         }
         TransportMode.IR_BLASTER -> if (irAvailable) "IR Ready • ${irBrand.displayName}" else "No IR Emitter"
