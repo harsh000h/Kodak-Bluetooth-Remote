@@ -56,7 +56,15 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setTransportMode(mode: TransportMode) {
+        if (_transportMode.value == mode) return
+        if (_transportMode.value == TransportMode.BLUETOOTH) {
+            hidManager.stopDiscovery()
+        } else if (_transportMode.value == TransportMode.WIFI_HOTSPOT) {
+            universalManager.disconnect()
+        }
+
         if (mode == TransportMode.IR_BLASTER && !irClient.available) {
+            _transportMode.value = mode
             return
         }
         _transportMode.value = mode

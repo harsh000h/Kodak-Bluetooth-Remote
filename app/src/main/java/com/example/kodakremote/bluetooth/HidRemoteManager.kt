@@ -2,6 +2,7 @@ package com.example.kodakremote.bluetooth
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
@@ -13,6 +14,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.Executor
@@ -31,9 +33,11 @@ sealed class HidConnectionState {
 
 class HidRemoteManager(private val context: Context) {
     private val callbackExecutor: Executor = Executors.newSingleThreadExecutor()
+    private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var hidDevice: BluetoothHidDevice? = null
     @Volatile private var connectedHost: BluetoothDevice? = null
     @Volatile private var pendingConnect: BluetoothDevice? = null
+    private var connectJob: Job? = null
 
     private val _state = MutableStateFlow<HidConnectionState>(HidConnectionState.Uninitialized)
     val state: StateFlow<HidConnectionState> = _state
@@ -71,9 +75,11 @@ class HidRemoteManager(private val context: Context) {
         override fun onConnectionStateChanged(device: BluetoothDevice, state: Int) {
             super.onConnectionStateChanged(device, state)
             if (state == BluetoothProfile.STATE_CONNECTED) {
+                connectJob?.cancel()
                 connectedHost = device
                 _state.value = HidConnectionState.Connected(device)
             } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                connectJob?.cancel()
                 connectedHost = null
                 _state.value = HidConnectionState.Disconnected
             }
@@ -84,7 +90,7 @@ class HidRemoteManager(private val context: Context) {
             if (registered) {
                 _state.value = HidConnectionState.Registered(device)
                 pendingConnect?.let {
-                    hidDevice?.connect(it)
+                    connect(it)
                     pendingConnect = null
                 }
             }
@@ -139,6 +145,7 @@ class HidRemoteManager(private val context: Context) {
         if (Build.VERSION.SDK_INT >= 31 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN)
             != PackageManager.PERMISSION_GRANTED) {
+            _state.value = HidConnectionState.MissingPermissions
             return
         }
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
@@ -167,6 +174,7 @@ class HidRemoteManager(private val context: Context) {
     }
 
     fun stop() {
+        connectJob?.cancel()
         stopDiscovery()
         hidDevice?.unregisterApp()
         hidDevice?.let {
@@ -184,18 +192,42 @@ class HidRemoteManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun connect(device: BluetoothDevice) {
-        if (_state.value is HidConnectionState.Registered) {
+        val majorClass = device.bluetoothClass?.majorDeviceClass
+        if (majorClass == BluetoothClass.Device.Major.AUDIO_VIDEO) {
+            _state.value = HidConnectionState.Error("This is an audio device, not a TV. Pair your TV first or use Wi-Fi/IR mode.")
+            return
+        }
+
+        // If not bonded, attempt pairing/bonding
+        if (device.bondState != BluetoothDevice.BOND_BONDED) {
+            try {
+                device.createBond()
+            } catch (e: Exception) {}
+        }
+
+        connectJob?.cancel()
+        connectJob = scope.launch {
             _state.value = HidConnectionState.Connecting
-            hidDevice?.connect(device)
-        } else {
-            pendingConnect = device
-            _state.value = HidConnectionState.Connecting
+            if (_state.value is HidConnectionState.Registered || hidDevice != null) {
+                hidDevice?.connect(device)
+            } else {
+                pendingConnect = device
+            }
+
+            // 8-10 seconds strict timeout
+            delay(9000)
+            if (_state.value is HidConnectionState.Connecting) {
+                pendingConnect = null
+                _state.value = HidConnectionState.Error("Bluetooth HID connection timed out. Make sure the TV accepts Bluetooth keyboard/HID and is paired first.")
+            }
         }
     }
 
     @SuppressLint("MissingPermission")
     fun disconnect() {
+        connectJob?.cancel()
         connectedHost?.let { hidDevice?.disconnect(it) }
+        _state.value = HidConnectionState.Disconnected
     }
 
     fun sendKeyboard(modifier: Int, keycode: Int): Boolean {

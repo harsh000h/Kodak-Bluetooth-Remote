@@ -1,6 +1,7 @@
 package com.example.kodakremote.ui
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
