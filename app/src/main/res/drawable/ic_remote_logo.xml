@@ -4,29 +4,23 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Remote Body Outline -->
+    <!-- Remote Body: Rounded Rectangle within safe zone (24..84) -->
     <path
-        android:strokeColor="#5EEAD4"
-        android:strokeWidth="6"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="@android:color/transparent"
-        android:pathData="M36,20 h36 a10,10 0 0,1 10,10 v48 a10,10 0 0,1 -10,10 h-36 a10,10 0 0,1 -10,-10 v-48 a10,10 0 0,1 10,-10 z" />
+        android:fillColor="#5EEAD4"
+        android:pathData="M36,24 h36 a12,12 0 0,1 12,12 v48 a12,12 0 0,1 -12,12 h-36 a12,12 0 0,1 -12,-12 v-48 a12,12 0 0,1 12,-12 z" />
 
     <!-- Power Button -->
     <path
-        android:fillColor="#5EEAD4"
-        android:pathData="M54,34 m-4,0 a4,4 0 1,1 8,0 a4,4 0 1,1 -8,0" />
+        android:fillColor="#0A0E13"
+        android:pathData="M54,38 m-5,0 a5,5 0 1,1 10,0 a5,5 0 1,1 -10,0" />
 
-    <!-- D-Pad Ring -->
+    <!-- D-Pad Circle -->
     <path
-        android:strokeColor="#5EEAD4"
-        android:strokeWidth="4"
-        android:fillColor="@android:color/transparent"
-        android:pathData="M54,60 m-12,0 a12,12 0 1,1 24,0 a12,12 0 1,1 -24,0" />
+        android:fillColor="#0A0E13"
+        android:pathData="M54,64 m-13,0 a13,13 0 1,1 26,0 a13,13 0 1,1 -26,0" />
 
     <!-- Center OK button in D-Pad -->
     <path
         android:fillColor="#5EEAD4"
-        android:pathData="M54,60 m-3,0 a3,3 0 1,1 6,0 a3,3 0 1,1 -6,0" />
+        android:pathData="M54,64 m-4,0 a4,4 0 1,1 8,0 a4,4 0 1,1 -8,0" />
 </vector>

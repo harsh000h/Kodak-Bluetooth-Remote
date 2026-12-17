@@ -136,10 +136,9 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
+                            androidx.compose.foundation.Image(
                                 painter = androidx.compose.ui.res.painterResource(id = com.example.kodakremote.R.drawable.ic_remote_logo),
-                                contentDescription = "App Logo",
-                                tint = Accent,
+                                contentDescription = "App logo",
                                 modifier = Modifier.size(28.dp)
                             )
                             Spacer(Modifier.width(10.dp))
