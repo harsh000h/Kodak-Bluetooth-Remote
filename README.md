@@ -1,6 +1,6 @@
 # Universal-TV-Remote (Android)
 
-A robust, secure, and modern 2-mode Universal TV Remote Android application supporting **Bluetooth HID mode** (optimized for Kodak & Android TVs) and **IR Blaster mode** (for phones with Consumer IR hardware).
+A robust, secure, and modern 2-mode Universal TV Remote Android application supporting **Bluetooth HID mode** (works with Android/Google TV and any smart TV accepting Bluetooth HID keyboards) and **IR Blaster mode** (for phones with Consumer IR hardware).
 
 ---
 
@@ -8,14 +8,14 @@ A robust, secure, and modern 2-mode Universal TV Remote Android application supp
 
 1. **Bluetooth HID Mode**:
    - Acts as a Bluetooth Human Interface Device (HID keyboard & consumer remote control).
-   - Compatible with Smart TVs accepting Bluetooth keyboards and controllers (tested working with Kodak TVs).
+   - Compatible with Smart TVs accepting Bluetooth keyboards and controllers (compatible with Android TV / Google TV and Bluetooth-HID-capable smart TVs).
    - Intelligent audio device filtering (blocks connecting HID control to TWS earbuds/speakers).
    - Strict 9-second connection timeout preventing infinite "Connecting..." hangs.
 
 2. **IR Blaster Mode**:
    - Direct infrared transmission using phone's built-in `ConsumerIrManager`.
    - Supports NEC, SIRC (Sony), and RC5 protocols.
-   - Comprehensive brand database (Kodak, Samsung, LG, TCL, Hisense, Sony, Panasonic, Philips, Vizio, Toshiba, Sharp, Xiaomi / Mi TV).
+   - Comprehensive brand database (Generic NEC, Samsung, LG, TCL, Hisense, Sony, Panasonic, Philips, Vizio, Toshiba, Sharp, Xiaomi / Mi TV).
    - "Test Power" button and hold-to-repeat (~120ms) support.
    - Hardware detection safeguard ("No IR Emitter" state when hardware is absent).
 

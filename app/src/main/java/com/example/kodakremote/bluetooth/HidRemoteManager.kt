@@ -102,7 +102,7 @@ class HidRemoteManager(private val context: Context) {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
             if (profile == BluetoothProfile.HID_DEVICE) {
                 hidDevice = proxy as BluetoothHidDevice
-                val sdpSettings = BluetoothHidDeviceAppSdpSettings("Kodak Remote", "Kodak HID", "Kodak", BluetoothHidDevice.SUBCLASS1_COMBO, HidDescriptor.HID_REPORT_DESCRIPTOR)
+                val sdpSettings = BluetoothHidDeviceAppSdpSettings("Universal TV Remote", "Universal TV HID", "Universal", BluetoothHidDevice.SUBCLASS1_COMBO, HidDescriptor.HID_REPORT_DESCRIPTOR)
                 hidDevice?.registerApp(sdpSettings, null, null, callbackExecutor, callback)
             }
         }

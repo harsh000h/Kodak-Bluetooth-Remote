@@ -10,7 +10,7 @@ class IrBlasterClient(private val context: Context) {
     private val irManager = context.getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager
     val available: Boolean = irManager?.hasIrEmitter() == true
 
-    var brand: IrBrand = IrBrand.KODAK_GENERIC
+    var brand: IrBrand = IrBrand.GENERIC_NEC
         private set
 
     fun setBrand(newBrand: IrBrand) {

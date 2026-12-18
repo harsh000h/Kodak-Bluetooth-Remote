@@ -7,7 +7,7 @@ enum class IrProtocolType {
 }
 
 enum class IrBrand(val displayName: String, val protocol: IrProtocolType) {
-    KODAK_GENERIC("Kodak / Generic NEC", IrProtocolType.NEC),
+    GENERIC_NEC("Generic NEC", IrProtocolType.NEC),
     SAMSUNG("Samsung", IrProtocolType.NEC),
     LG("LG", IrProtocolType.NEC),
     TCL("TCL", IrProtocolType.NEC),

@@ -424,7 +424,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                             }
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text("Put your Kodak/Android TV in Bluetooth pairing mode: TV Settings → Remotes & Accessories → Add accessory, then tap Scan.", color = OnSurfaceMuted, style = MaterialTheme.typography.bodySmall)
+                        Text("Put your Android/Google TV in Bluetooth pairing mode: TV Settings → Remotes & Accessories → Add accessory, then tap Scan.", color = OnSurfaceMuted, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(8.dp))
                         if (discoveredBtDevices.isEmpty()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -652,7 +652,7 @@ fun SetupWizardSheet(initialMode: TransportMode, onDismiss: () -> Unit) {
                     }
                     TransportMode.IR_BLASTER -> {
                         item { WizardStep(1, "Hardware IR Emitter", "Your phone must have a built-in infrared (IR) blaster on the top edge. Phones without an IR emitter cannot use IR mode.") }
-                        item { WizardStep(2, "Select Brand", "Tap the settings icon next to the brand name to choose your TV brand (Kodak, Samsung, LG, Sony, etc.).") }
+                        item { WizardStep(2, "Select Brand", "Tap the settings icon next to the brand name to choose your TV brand (Generic, Samsung, LG, Sony, etc.).") }
                         item { WizardStep(3, "Test Power", "Point the top edge of your phone directly at the TV IR receiver and test Power or channel buttons.") }
                     }
                 }
