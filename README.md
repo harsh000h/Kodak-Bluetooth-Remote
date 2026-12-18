@@ -1,4 +1,4 @@
-# Kodak Bluetooth & IR Universal TV Remote (Android)
+# Universal-TV-Remote (Android)
 
 A robust, secure, and modern 2-mode Universal TV Remote Android application supporting **Bluetooth HID mode** (optimized for Kodak & Android TVs) and **IR Blaster mode** (for phones with Consumer IR hardware).
 
