@@ -265,6 +265,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                     transportMode == TransportMode.BLUETOOTH && btState is HidConnectionState.Error -> (btState as HidConnectionState.Error).msg
                     else -> null
                 }
+                var showErrorDialog by remember { mutableStateOf(false) }
                 if (errorMsg != null) {
                     Surface(
                         color = Danger.copy(alpha = 0.15f),
@@ -278,15 +279,53 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                             Icon(Icons.Filled.Warning, null, tint = Danger, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = errorMsg,
+                                text = errorMsg.take(50) + if (errorMsg.length > 50) "…" else "",
                                 color = Danger,
                                 style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
                                 modifier = Modifier.weight(1f)
                             )
-                            TextButton(onClick = { showWizardDialog = true }) {
-                                Text("Help", color = Accent, style = MaterialTheme.typography.labelMedium)
+                            Spacer(Modifier.width(4.dp))
+                            TextButton(onClick = { showErrorDialog = true }) {
+                                Text("Details", color = Accent, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (transportMode == TransportMode.WIFI_HOTSPOT) {
+                                TextButton(onClick = { viewModel.setTransportMode(TransportMode.BLUETOOTH) }) {
+                                    Text("Switch to BT", color = Accent, style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
+                    }
+
+                    if (showErrorDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showErrorDialog = false },
+                            title = { Text("Connection Error Details", color = OnSurface) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(errorMsg, color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("Tip: Bluetooth mode is fully functional with paired TVs. Try switching to Bluetooth mode above.", color = Accent, style = MaterialTheme.typography.bodySmall)
+                                }
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        viewModel.setTransportMode(TransportMode.BLUETOOTH)
+                                        showErrorDialog = false
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                                ) {
+                                    Text("Switch to Bluetooth", color = Background)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showErrorDialog = false }) {
+                                    Text("Close", color = OnSurfaceMuted)
+                                }
+                            },
+                            containerColor = Surface
+                        )
                     }
                 }
 
@@ -363,7 +402,7 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
 
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .size(220.dp)
                             .padding(vertical = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
