@@ -4,7 +4,7 @@ import android.content.Context
 import android.hardware.ConsumerIrManager
 import android.util.Log
 import com.example.kodakremote.BuildConfig
-import com.example.kodakremote.network.universal.TvCommand
+import com.example.kodakremote.ir.TvCommand
 
 class IrBlasterClient(private val context: Context) {
     private val irManager = context.getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager

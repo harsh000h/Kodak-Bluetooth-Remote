@@ -1,6 +1,6 @@
 package com.example.kodakremote.ir
 
-import com.example.kodakremote.network.universal.TvCommand
+import com.example.kodakremote.ir.TvCommand
 
 object IrCodeDatabase {
     private val codes = mapOf(

@@ -1,4 +1,4 @@
-package com.example.kodakremote.network.universal
+package com.example.kodakremote.ir
 
 enum class TvCommand {
     UP, DOWN, LEFT, RIGHT, OK, BACK, HOME, MENU,

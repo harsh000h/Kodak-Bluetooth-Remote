@@ -14,11 +14,8 @@ import com.example.kodakremote.bluetooth.HidKey
 import com.example.kodakremote.bluetooth.HidRemoteManager
 import com.example.kodakremote.ir.IrBlasterClient
 import com.example.kodakremote.ir.IrBrand
+import com.example.kodakremote.ir.TvCommand
 import com.example.kodakremote.network.TransportMode
-import com.example.kodakremote.network.universal.DiscoveredTv
-import com.example.kodakremote.network.universal.TvCommand
-import com.example.kodakremote.network.universal.UniversalRemoteManager
-import com.example.kodakremote.network.universal.UniversalRemoteState
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +25,6 @@ import kotlinx.coroutines.launch
 
 class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     private val hidManager = HidRemoteManager(app)
-    private val universalManager = UniversalRemoteManager(app)
     private val irClient = IrBlasterClient(app)
     private val typedCharChannel = Channel<Char>(Channel.UNLIMITED)
 
@@ -38,9 +34,6 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     val connectionState: StateFlow<HidConnectionState> = hidManager.state
     val pairedDevices: StateFlow<List<BluetoothDevice>> = hidManager.bondedDevices
     val discoveredBluetoothDevices: StateFlow<List<BluetoothDevice>> = hidManager.discoveredDevices
-
-    val universalState: StateFlow<UniversalRemoteState> = universalManager.state
-    val connectedTv: StateFlow<DiscoveredTv?> = universalManager.connectedTv
 
     val irAvailable: StateFlow<Boolean> = MutableStateFlow(irClient.available).asStateFlow()
     private val _selectedIrBrand = MutableStateFlow(irClient.brand)
@@ -59,8 +52,6 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         if (_transportMode.value == mode) return
         if (_transportMode.value == TransportMode.BLUETOOTH) {
             hidManager.stopDiscovery()
-        } else if (_transportMode.value == TransportMode.WIFI_HOTSPOT) {
-            universalManager.disconnect()
         }
 
         if (mode == TransportMode.IR_BLASTER && !irClient.available) {
@@ -88,33 +79,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     fun disconnect() {
         if (_transportMode.value == TransportMode.BLUETOOTH) {
             hidManager.disconnect()
-        } else if (_transportMode.value == TransportMode.WIFI_HOTSPOT) {
-            universalManager.disconnect()
         }
-    }
-
-    fun scanAllTvs() {
-        universalManager.scan()
-    }
-
-    fun connectToTv(tv: DiscoveredTv) {
-        universalManager.connectTo(tv)
-    }
-
-    fun connectManualIp(ip: String) {
-        universalManager.connectManualIp(ip)
-    }
-
-    suspend fun runDiagnostics(ip: String): Map<Int, Boolean> {
-        return universalManager.runDiagnostics(ip)
-    }
-
-    fun getLocalIpInfo(): String {
-        return universalManager.getLocalIpInfo()
-    }
-
-    fun submitPairingPin(pin: String) {
-        universalManager.submitPin(pin)
     }
 
     fun startBluetoothDiscovery() {
@@ -146,20 +111,8 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             val cmd = mapHidKeyToTvCommand(key)
             if (cmd != null) {
-                if (_transportMode.value == TransportMode.IR_BLASTER) {
-                    irClient.sendCommand(cmd)
-                } else {
-                    universalManager.sendCommand(cmd)
-                }
+                irClient.sendCommand(cmd)
             }
-        }
-    }
-
-    fun sendUniversalCommand(cmd: TvCommand) {
-        if (_transportMode.value == TransportMode.WIFI_HOTSPOT) {
-            universalManager.sendCommand(cmd)
-        } else if (_transportMode.value == TransportMode.IR_BLASTER) {
-            irClient.sendCommand(cmd)
         }
     }
 
@@ -174,8 +127,6 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             typedCharChannel.trySend(c)
         } else if (_transportMode.value == TransportMode.IR_BLASTER) {
             irClient.sendText(c.toString())
-        } else {
-            universalManager.sendText(c.toString())
         }
     }
 
@@ -207,8 +158,6 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             }
         } else if (_transportMode.value == TransportMode.IR_BLASTER) {
             irClient.sendCommand(TvCommand.BACKSPACE)
-        } else {
-            universalManager.sendCommand(TvCommand.BACKSPACE)
         }
     }
 
@@ -221,8 +170,6 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             }
         } else if (_transportMode.value == TransportMode.IR_BLASTER) {
             irClient.sendCommand(TvCommand.OK)
-        } else {
-            universalManager.sendCommand(TvCommand.OK)
         }
     }
 
@@ -231,8 +178,6 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             hidManager.sendConsumer(0x0224)
         } else if (_transportMode.value == TransportMode.IR_BLASTER) {
             irClient.sendCommand(TvCommand.BACK)
-        } else {
-            universalManager.sendCommand(TvCommand.BACK)
         }
     }
 
@@ -262,7 +207,6 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         typedCharChannel.close()
         hidManager.stop()
-        universalManager.disconnect()
         irClient.disconnect()
         super.onCleared()
     }

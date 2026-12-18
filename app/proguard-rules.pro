@@ -1,12 +1,3 @@
-# ProGuard rules for Universal TV Remote
+# ProGuard rules for Kodak Bluetooth & IR Remote
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
--dontwarn okhttp3.**
--dontwarn okio.**
--dontwarn org.bouncycastle.**
--dontwarn com.google.errorprone.annotations.**
--dontwarn com.google.crypto.tink.**
--keep class okhttp3.** { *; }
--keep class okio.** { *; }
--keep class org.bouncycastle.** { *; }
--keep class com.google.crypto.tink.** { *; }
 -keep class com.example.kodakremote.** { *; }
