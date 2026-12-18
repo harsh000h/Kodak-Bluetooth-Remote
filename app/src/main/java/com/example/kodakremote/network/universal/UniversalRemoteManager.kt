@@ -39,7 +39,7 @@ class UniversalRemoteManager(private val context: Context) {
     private var activeClient: TvClient? = null
 
     init {
-        val prefs = context.getSharedPreferences("tv_remote_prefs", Context.MODE_PRIVATE)
+        val prefs = SecurePreferences.getPrefs(context)
         val lastIp = prefs.getString("last_tv_ip", "") ?: ""
         val lastName = prefs.getString("last_tv_name", "") ?: ""
         val lastBrandStr = prefs.getString("last_tv_brand", "") ?: ""
@@ -109,14 +109,14 @@ class UniversalRemoteManager(private val context: Context) {
                     _state.value = UniversalRemoteState.Connected(tv)
                     saveLastConnected(tv)
                 } else if (_state.value !is UniversalRemoteState.PinRequired && _state.value !is UniversalRemoteState.WaitingForTvApproval) {
-                    val errMsg = "Connection refused on ${tv.ip}:${tv.port} or TLS pairing failed"
-                    Log.e(tag, errMsg)
-                    _state.value = UniversalRemoteState.Error(errMsg)
+                    val detailedMsg = "TV ${tv.ip} is reachable on your hotspot, but control ports 6467/6466 and 5555 are refused. Network works (AP isolation is not blocking). On the TV: enable/update Android TV Remote Service (Settings → Apps → Show system apps) and put TV in Remotes & Accessories pairing mode; or enable Developer Options → Network debugging (port 5555)."
+                    Log.e(tag, detailedMsg)
+                    _state.value = UniversalRemoteState.Error(detailedMsg)
                 }
             } catch (e: Exception) {
-                val errMsg = "Connection refused on ${tv.ip}:${tv.port} [TLS pairing failed / ${e.javaClass.simpleName}]"
-                Log.e(tag, errMsg, e)
-                _state.value = UniversalRemoteState.Error(errMsg)
+                val detailedMsg = "TV ${tv.ip} is reachable on your hotspot, but control ports 6467/6466 and 5555 are refused. Network works (AP isolation is not blocking). On the TV: enable/update Android TV Remote Service (Settings → Apps → Show system apps) and put TV in Remotes & Accessories pairing mode; or enable Developer Options → Network debugging (port 5555)."
+                Log.e(tag, detailedMsg, e)
+                _state.value = UniversalRemoteState.Error(detailedMsg)
             }
         }
     }
@@ -146,11 +146,9 @@ class UniversalRemoteManager(private val context: Context) {
                     return@launch
                 }
 
-                val err1 = "Connection refused on $ip:6467 (Android TV Remote Service)"
-                val err2 = "ADB port 5555 refused"
-                val combined = "$err1; $err2"
-                Log.e(tag, combined)
-                _state.value = UniversalRemoteState.Error(combined)
+                val detailedMsg = "TV $ip is reachable on your hotspot, but control ports 6467/6466 and 5555 are refused. Network works (AP isolation is not blocking). On the TV: enable/update Android TV Remote Service (Settings → Apps → Show system apps) and put TV in Remotes & Accessories pairing mode; or enable Developer Options → Network debugging (port 5555)."
+                Log.e(tag, detailedMsg)
+                _state.value = UniversalRemoteState.Error(detailedMsg)
             } catch (e: Exception) {
                 val errMsg = "Connection failed on $ip [${e.javaClass.simpleName}: ${e.message}]"
                 Log.e(tag, errMsg, e)
@@ -250,7 +248,7 @@ class UniversalRemoteManager(private val context: Context) {
     }
 
     private fun saveLastConnected(tv: DiscoveredTv) {
-        val prefs = context.getSharedPreferences("tv_remote_prefs", Context.MODE_PRIVATE)
+        val prefs = SecurePreferences.getPrefs(context)
         prefs.edit()
             .putString("last_tv_ip", tv.ip)
             .putString("last_tv_name", tv.name)

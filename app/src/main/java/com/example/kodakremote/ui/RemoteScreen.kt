@@ -443,38 +443,86 @@ fun RemoteScreen(viewModel: RemoteViewModel = viewModel()) {
                         Spacer(Modifier.height(16.dp))
 
                         if (transportMode == TransportMode.BLUETOOTH) {
-                            Text("Paired Devices", style = MaterialTheme.typography.titleMedium, color = Accent)
-                            Spacer(Modifier.height(8.dp))
-                            if (pairedDevices.isEmpty()) {
-                                Text("No paired devices found.", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
-                            } else {
-                                pairedDevices.forEach { device ->
-                                    BluetoothDeviceRow(device, "Connect") {
-                                        viewModel.connect(device)
-                                        showDevicePicker = false
-                                    }
-                                }
+                            LaunchedEffect(Unit) {
+                                viewModel.startBluetoothDiscovery()
                             }
+                            var showAudioDevices by remember { mutableStateOf(false) }
 
-                            Spacer(Modifier.height(16.dp))
+                            // 1. Nearby Discovered Devices / Scan (TOP)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("Nearby Discovered Devices", style = MaterialTheme.typography.titleMedium, color = Accent)
-                                TextButton(onClick = { viewModel.startBluetoothDiscovery() }) {
-                                    Text("Scan", color = Accent)
+                                Button(
+                                    onClick = { viewModel.startBluetoothDiscovery() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AccentMuted),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Filled.Search, null, tint = Accent, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Scan for TVs", color = Accent)
                                 }
                             }
+                            Spacer(Modifier.height(4.dp))
+                            Text("Put your Kodak/Android TV in Bluetooth pairing mode: TV Settings → Remotes & Accessories → Add accessory, then tap Scan.", color = OnSurfaceMuted, style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(8.dp))
                             if (discoveredBtDevices.isEmpty()) {
-                                Text("Tap Scan to find nearby unpaired TVs.", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(color = Accent, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(12.dp))
+                                    Text("Scanning for nearby devices...", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                                }
                             } else {
                                 discoveredBtDevices.forEach { device ->
                                     BluetoothDeviceRow(device, "Pair & Connect") {
                                         viewModel.connect(device)
                                         showDevicePicker = false
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(20.dp))
+
+                            // 2. Paired Devices (with Audio Filter/Collapse)
+                            Text("Paired Devices", style = MaterialTheme.typography.titleMedium, color = OnSurface)
+                            Spacer(Modifier.height(8.dp))
+                            val nonAudioPaired = pairedDevices.filter { it.bluetoothClass?.majorDeviceClass != BluetoothClass.Device.Major.AUDIO_VIDEO }
+                            val audioPaired = pairedDevices.filter { it.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO }
+
+                            if (nonAudioPaired.isEmpty() && audioPaired.isEmpty()) {
+                                Text("No paired devices found.", color = OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                            } else {
+                                nonAudioPaired.forEach { device ->
+                                    BluetoothDeviceRow(device, "Connect") {
+                                        viewModel.connect(device)
+                                        showDevicePicker = false
+                                    }
+                                }
+                                if (audioPaired.isNotEmpty()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Surface(
+                                        color = SurfaceHigh,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth().clickable { showAudioDevices = !showAudioDevices }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Audio devices (${audioPaired.size}) — cannot be used as TV remote", color = OnSurfaceMuted, style = MaterialTheme.typography.bodySmall)
+                                            Icon(if (showAudioDevices) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = OnSurfaceMuted)
+                                        }
+                                    }
+                                    if (showAudioDevices) {
+                                        Spacer(Modifier.height(4.dp))
+                                        audioPaired.forEach { device ->
+                                            BluetoothDeviceRow(device, "Audio") {
+                                                viewModel.connect(device)
+                                            }
+                                        }
                                     }
                                 }
                             }
