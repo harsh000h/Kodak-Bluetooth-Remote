@@ -44,7 +44,7 @@ class UniversalTvScanner(private val context: Context) {
         val subnets = mutableSetOf<String>()
 
         try {
-            // 1. Enumerate local interface IPv4 subnets
+            // 1. Enumerate local interface IPv4 subnets (e.g., ap0 / wlan0 10.77.93.x)
             val interfaces = NetworkInterface.getNetworkInterfaces()
             while (interfaces.hasMoreElements()) {
                 val intf = interfaces.nextElement()
@@ -60,25 +60,17 @@ class UniversalTvScanner(private val context: Context) {
                     }
                 }
             }
-        } catch (e: SecurityException) {
-            val errMsg = "Permission denied: grant Nearby Wi-Fi / Location [SecurityException: ${e.message}]"
-            Log.e(tag, errMsg, e)
-            throw SecurityException(errMsg, e)
-        } catch (e: IOException) {
-            val errMsg = "Hotspot AP isolation may be blocking ports 6467/6466 [IOException: ${e.message}]"
-            Log.e(tag, errMsg, e)
-            throw IOException(errMsg, e)
         } catch (e: Exception) {
-            val errMsg = "No reachable TV found on subnets [${e.javaClass.simpleName}: ${e.message}]"
-            Log.e(tag, errMsg, e)
-            throw RuntimeException(errMsg, e)
+            Log.w(tag, "Interface enumeration warning: ${e.message}")
         }
 
-        // Add standard hotspot/router subnets
+        // Add standard hotspot / private subnets
+        subnets.add("10.77.93")
         subnets.add("192.168.43")
         subnets.add("192.168.137")
         subnets.add("192.168.0")
         subnets.add("192.168.1")
+        subnets.add("172.20.10")
 
         // Also check DHCP gateway if available
         try {
@@ -99,7 +91,7 @@ class UniversalTvScanner(private val context: Context) {
             }
         } catch (e: Exception) {}
 
-        val semaphore = Semaphore(64)
+        val semaphore = Semaphore(32)
         val jobs = mutableListOf<kotlinx.coroutines.Deferred<Unit>>()
 
         try {
@@ -119,12 +111,8 @@ class UniversalTvScanner(private val context: Context) {
                                             }
                                         }
                                     }
-                                } catch (e: SecurityException) {
-                                    Log.e(tag, "Probe SecurityException on $ip: ${e.message}", e)
-                                } catch (e: IOException) {
-                                    // Normal during scanning when ports are closed/refused
                                 } catch (e: Exception) {
-                                    Log.w(tag, "Probe exception on $ip: ${e.message}")
+                                    // Ignored during scan
                                 }
                             }
                             Unit
@@ -134,18 +122,8 @@ class UniversalTvScanner(private val context: Context) {
             }
 
             jobs.awaitAll()
-        } catch (e: SecurityException) {
-            val errMsg = "Permission denied: grant Nearby Wi-Fi / Location [SecurityException: ${e.message}]"
-            Log.e(tag, errMsg, e)
-            throw SecurityException(errMsg, e)
-        } catch (e: IOException) {
-            val errMsg = "Hotspot AP isolation may be blocking ports 6467/6466 [IOException: ${e.message}]"
-            Log.e(tag, errMsg, e)
-            throw IOException(errMsg, e)
         } catch (e: Exception) {
-            val errMsg = "No reachable TV found on subnets [${e.javaClass.simpleName}: ${e.message}]"
-            Log.e(tag, errMsg, e)
-            throw RuntimeException(errMsg, e)
+            Log.e(tag, "Scan execution exception: ${e.message}", e)
         }
 
         try {
@@ -156,21 +134,18 @@ class UniversalTvScanner(private val context: Context) {
     }
 
     private fun probeIp(ip: String): DiscoveredTv? {
-        // Check Android TV (6467 / 6466 / 5555 / 8009)
-        if (checkPort(ip, 6467) || checkPort(ip, 6466)) {
-            val port = if (checkPort(ip, 6467)) 6467 else 6466
-            return DiscoveredTv(ip, port, TvBrand.ANDROID_TV, "Android TV Remote", "Android TV ($ip)", true)
+        if (checkPort(ip, 6467)) {
+            return DiscoveredTv(ip, 6467, TvBrand.ANDROID_TV, "Android TV Remote", "Android TV ($ip)", true)
         }
-
+        if (checkPort(ip, 6466)) {
+            return DiscoveredTv(ip, 6466, TvBrand.ANDROID_TV, "Android TV Remote (v2)", "Android TV ($ip)", true)
+        }
         if (checkPort(ip, 5555)) {
             return DiscoveredTv(ip, 5555, TvBrand.ADB_WIFI, "ADB over Wi-Fi", "ADB TV ($ip)", false)
         }
-
         if (checkPort(ip, 8009) || checkPort(ip, 8008)) {
-            return DiscoveredTv(ip, 8009, TvBrand.ANDROID_TV, "Chromecast / Android TV", "Android TV ($ip)", false)
+            return DiscoveredTv(ip, 8009, TvBrand.ANDROID_TV, "Cast / Android TV", "Android TV ($ip)", false)
         }
-
-        // Check Samsung Tizen (8001)
         if (checkPort(ip, 8001)) {
             var tvName = "Samsung TV ($ip)"
             try {
@@ -189,13 +164,9 @@ class UniversalTvScanner(private val context: Context) {
             } catch (e: Exception) {}
             return DiscoveredTv(ip, 8001, TvBrand.SAMSUNG_TIZEN, "Samsung Tizen", tvName, true)
         }
-
-        // Check LG WebOS (3000)
         if (checkPort(ip, 3000)) {
             return DiscoveredTv(ip, 3000, TvBrand.LG_WEBOS, "LG WebOS", "LG Smart TV ($ip)", true)
         }
-
-        // Check Roku ECP (8060)
         if (checkPort(ip, 8060)) {
             var tvName = "Roku TV ($ip)"
             try {
@@ -210,13 +181,9 @@ class UniversalTvScanner(private val context: Context) {
             } catch (e: Exception) {}
             return DiscoveredTv(ip, 8060, TvBrand.ROKU_ECP, "Roku ECP", tvName, false)
         }
-
-        // Check Philips JointSpace (1925 / 1926)
         if (checkPort(ip, 1925) || checkPort(ip, 1926)) {
             return DiscoveredTv(ip, 1925, TvBrand.PHILIPS_JOINTSPACE, "Philips JointSpace", "Philips TV ($ip)", false)
         }
-
-        // Check Sony Bravia (50001 or 80)
         if (checkPort(ip, 50001) || checkPort(ip, 80)) {
             try {
                 val req = Request.Builder().url("http://$ip/sony/systemInfo").build()
@@ -226,22 +193,6 @@ class UniversalTvScanner(private val context: Context) {
                 }
             } catch (e: Exception) {}
         }
-
-        // Check Panasonic Viera (55000)
-        if (checkPort(ip, 55000)) {
-            return DiscoveredTv(ip, 55000, TvBrand.PANASONIC_VIERA, "Panasonic Viera", "Panasonic TV ($ip)", false)
-        }
-
-        // Check Hisense Vidaa (8888)
-        if (checkPort(ip, 8888)) {
-            return DiscoveredTv(ip, 8888, TvBrand.HISENSE_VIDAA, "Hisense Vidaa", "Hisense TV ($ip)", false)
-        }
-
-        // Check ADB Wi-Fi (5555)
-        if (checkPort(ip, 5555)) {
-            return DiscoveredTv(ip, 5555, TvBrand.ADB_WIFI, "ADB over Wi-Fi", "ADB TV ($ip)", false)
-        }
-
         return null
     }
 
